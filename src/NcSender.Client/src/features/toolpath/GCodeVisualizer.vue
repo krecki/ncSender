@@ -2633,6 +2633,10 @@ const updatePointerScale = (targetCamera?: THREE.OrthographicCamera) => {
   scale = Math.max(minScale, Math.min(scale, maxScale));
 
   cuttingPointer.scale.set(scale, scale, scale);
+  // Keep the compact marker a consistent physical size as the full spindle
+  // model scales to remain visible at different zoom levels.
+  const marker = cuttingPointer.getObjectByName('compact-spindle-marker');
+  if (marker) marker.scale.setScalar(1 / scale);
 };
 
 const updateAxisLabelsScale = (targetCamera?: THREE.OrthographicCamera) => {
