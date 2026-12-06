@@ -353,7 +353,7 @@ export function registerCoreKeyboardActions(): void {
 
     const hasJob = Boolean(serverState.jobLoaded?.filename);
 
-    return isConnected.value && hasJob && (status === 'idle' || status === 'hold');
+    return isConnected.value && hasJob && (status === 'idle' || status === 'hold' || status === 'tool-changing');
   };
 
   const canPause = () => {
@@ -383,7 +383,7 @@ export function registerCoreKeyboardActions(): void {
     handler: async () => {
       try {
         const status = store.senderStatus.value;
-        const isOnHold = status === 'hold' || status === 'door';
+        const isOnHold = status === 'hold' || status === 'door' || status === 'tool-changing';
 
         if (isOnHold) {
           await api.controlGCodeJob('resume');
