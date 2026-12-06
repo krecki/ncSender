@@ -130,6 +130,21 @@ public class CommandProcessorTests
     // --- Native grblHAL Tool Change ---
 
     [Fact]
+    public async Task NativeM6_CapabilityPreLatchesJobPause()
+    {
+        var machineState = new MachineState { Tool = 1, SupportsGrblHalToolChange = true };
+        var (processor, context, _, _, _) = CreateProcessor(machineState);
+        context.Object.State.JobLoaded = new JobInfo { Filename = "test.gcode", Status = "running" };
+
+        var result = await processor.ProcessAsync("M6 T2", CreateContext(machineState));
+
+        Assert.True(result.ShouldContinue);
+        Assert.True(machineState.IsGrblHalToolChange);
+        Assert.Equal("paused", context.Object.State.JobLoaded.Status);
+        Assert.NotNull(context.Object.State.JobLoaded.JobPauseAt);
+    }
+
+    [Fact]
     public async Task NativeToolChange_BlocksOrdinaryGcode()
     {
         var machineState = new MachineState { IsGrblHalToolChange = true };
