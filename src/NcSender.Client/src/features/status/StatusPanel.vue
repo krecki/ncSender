@@ -576,24 +576,6 @@ h2, h3 {
   gap: 4px;
 }
 
-.work-coord::before {
-  content: 'WPos';
-  display: inline-block;
-  margin-right: 5px;
-  color: var(--color-text-secondary);
-  font-size: 0.68rem;
-  font-weight: 600;
-  vertical-align: 1px;
-}
-.machine-coord::before {
-  content: 'MPos';
-  display: inline-block;
-  margin-right: 5px;
-  color: var(--color-text-secondary);
-  font-size: 0.68rem;
-  font-weight: 600;
-  vertical-align: 1px;
-}
 
 .work-coord {
   font-size: 1rem;
