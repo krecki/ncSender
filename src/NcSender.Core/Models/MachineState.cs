@@ -10,6 +10,9 @@ public class MachineState
     // this remains set after the controller is acknowledged until Cycle Start.
     [JsonIgnore]
     public bool IsGrblHalToolChange { get; set; }
+    // True only after the controller has entered Tool and manual jogging is safe.
+    [JsonIgnore]
+    public bool IsGrblHalToolChangeReady { get; set; }
     // Advertised by grblHAL's [NEWOPT:...] response when native M6 waits are supported.
     [JsonIgnore]
     public bool SupportsGrblHalToolChange { get; set; }
