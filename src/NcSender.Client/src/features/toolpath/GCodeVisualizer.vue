@@ -1098,7 +1098,7 @@ const isMachineConnected = computed(() => {
 // Job control computed properties
 const isOnHold = computed(() => {
   const state = normalizedSenderStatus.value;
-  return state === 'hold';
+  return state === 'hold' || state === 'tool-changing';
 });
 
 const canStartOrResume = computed(() => {
@@ -1116,7 +1116,7 @@ const canStartOrResume = computed(() => {
     return true;
   }
 
-  if (state === 'hold') {
+  if (state === 'hold' || state === 'tool-changing') {
     return true;
   }
 
@@ -1203,8 +1203,8 @@ const canStop = computed(() => {
 });
 
 const isToolActionsDisabled = computed(() => isToolChanging.value || isJobRunning.value || isConnecting.value || isAlarm.value || isHoming.value);
-const isProbeDisabled = computed(() => isJobRunning.value || isConnecting.value || isAlarm.value || isHomingRequired.value || isHoming.value);
-const isCoolantDisabled = computed(() => isConnecting.value || isAlarm.value || isHomingRequired.value || isHoming.value);
+const isProbeDisabled = computed(() => isToolChanging.value || isJobRunning.value || isConnecting.value || isAlarm.value || isHomingRequired.value || isHoming.value);
+const isCoolantDisabled = computed(() => isToolChanging.value || isConnecting.value || isAlarm.value || isHomingRequired.value || isHoming.value);
 // The AutoDustBoot is also locked during a tool change: lowered at the rack it
 // hits it (the server refuses an expand then too).
 const isIOSwitchDisabled = (key: string) =>
@@ -1220,7 +1220,7 @@ const {
   sendSpindleCW, sendSpindleCCW, sendSpindleStop, isSpindleTurning, resendAtCurrentSpeed,
 } = useSpindleControl();
 const isSpindleRunDisabled = computed(() =>
-  isCoolantDisabled.value || isJobRunning.value || isDoorOpenViaPn.value
+  isCoolantDisabled.value || isJobRunning.value || isDoorOpenViaPn.value || isToolChanging.value
 );
 
 // Single tap on the value opens the preset list. It floats over the
