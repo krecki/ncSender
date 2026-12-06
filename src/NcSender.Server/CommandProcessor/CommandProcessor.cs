@@ -170,15 +170,10 @@ public class CommandProcessor : ICommandProcessor
         // stream could otherwise queue the next program line first.
         if (isValidM6 && !sameToolCheck.IsSameTool && machineState.SupportsGrblHalToolChange)
         {
+            // Pause the sender stream immediately, but leave the UI in its
+            // running state until the controller reports Tool. That report
+            // is the point at which jogging and Cycle Start become available.
             machineState.IsGrblHalToolChange = true;
-            var activeJob = _context.State.JobLoaded;
-            if (activeJob is not null && activeJob.Status == "running")
-            {
-                activeJob.Status = "paused";
-                activeJob.JobPauseAt = DateTime.UtcNow;
-            }
-            _context.UpdateSenderStatus();
-            _ = _broadcaster.Broadcast("server-state-updated", _context.State, NcSenderJsonContext.Default.ServerState);
         }
 
         // 13. Same-tool M6 skip
@@ -566,8 +561,10 @@ public class CommandProcessor : ICommandProcessor
                 return null;
         }
 
-        if (GcodePatterns.IsJogCommand(trimmed)
-            || trimmed.Equals("$NCSENDER_CLEAR_MSG", StringComparison.OrdinalIgnoreCase))
+        if (trimmed.Equals("$NCSENDER_CLEAR_MSG", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (GcodePatterns.IsJogCommand(trimmed) && ctx.MachineState.IsGrblHalToolChangeReady)
             return null;
 
         _logger.LogDebug("grblHAL tool-change safety: Blocking command \"{Command}\"", trimmed);
