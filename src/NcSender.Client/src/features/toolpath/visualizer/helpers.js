@@ -44,6 +44,7 @@ export const generateCuttingPointer = () => {
         transparent: true, opacity: 0.95
     });
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 12, 12), markerMaterial);
+    stem.rotation.x = Math.PI / 2; // CylinderGeometry is Y-aligned by default; rotate it to the Z axis.
     stem.position.z = 6;
     stem.renderOrder = 1100;
     markerGroup.add(stem);
