@@ -205,7 +205,15 @@ public partial class GrblHalProtocol : IProtocolHandler
     {
         // [NEWOPT:ENUMS,RT+,HOME,PROBES=3,ES,EXPR,TC,SED]
         var content = data[8..^1]; // strip [NEWOPT: and ]
-        foreach (var part in content.Split(','))
+        var options = content.Split(',').Select(part => part.Trim()).ToArray();
+        var supportsToolChange = options.Any(part => string.Equals(part, "TC", StringComparison.OrdinalIgnoreCase));
+        if (state.SupportsGrblHalToolChange != supportsToolChange)
+        {
+            state.SupportsGrblHalToolChange = supportsToolChange;
+            changed = true;
+        }
+
+        foreach (var part in options)
         {
             if (part.StartsWith("PROBES=", StringComparison.OrdinalIgnoreCase) && state.ProbeCount != 2)
             {
