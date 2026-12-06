@@ -177,16 +177,7 @@ public class CncEventBridge
         // its own pause until the operator resumes.
         var isGrblHalToolState = string.Equals(status.Status, "Tool", StringComparison.OrdinalIgnoreCase);
         if (isGrblHalToolState && !_wasGrblHalToolState)
-        {
             state.MachineState.IsGrblHalToolChange = true;
-            state.MachineState.IsGrblHalToolChangeReady = true;
-            var waitingJob = state.JobLoaded;
-            if (waitingJob is not null && waitingJob.Status == "running")
-            {
-                waitingJob.Status = "paused";
-                waitingJob.JobPauseAt = DateTime.UtcNow;
-            }
-        }
         _wasGrblHalToolState = isGrblHalToolState;
 
         // A repeated Tool report retries the acknowledgement if the first
@@ -315,6 +306,20 @@ public class CncEventBridge
             });
             if (result.Status == "error")
                 throw new InvalidOperationException(result.ErrorMessage ?? "Controller rejected the grblHAL tool-change acknowledgement");
+
+            // Only now is manual motion safe: the raw acknowledgement byte
+            // has been written to the controller. Pause the visible job at
+            // the same point so jogging and Cycle Start become available.
+            var state = _context.State;
+            state.MachineState.IsGrblHalToolChangeReady = true;
+            var waitingJob = state.JobLoaded;
+            if (waitingJob is not null && waitingJob.Status == "running")
+            {
+                waitingJob.Status = "paused";
+                waitingJob.JobPauseAt = DateTime.UtcNow;
+            }
+            _context.UpdateSenderStatus();
+            BroadcastStateDelta();
 
             _logger.LogInformation("Acknowledged grblHAL native tool change with realtime 0xA3");
         }
