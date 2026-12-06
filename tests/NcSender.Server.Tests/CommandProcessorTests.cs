@@ -140,8 +140,8 @@ public class CommandProcessorTests
 
         Assert.True(result.ShouldContinue);
         Assert.True(machineState.IsGrblHalToolChange);
-        Assert.Equal("paused", context.Object.State.JobLoaded.Status);
-        Assert.NotNull(context.Object.State.JobLoaded.JobPauseAt);
+        Assert.False(machineState.IsGrblHalToolChangeReady);
+        Assert.Equal("running", context.Object.State.JobLoaded.Status);
     }
 
     [Fact]
@@ -156,9 +156,20 @@ public class CommandProcessorTests
     }
 
     [Fact]
-    public async Task NativeToolChange_AllowsJogging()
+    public async Task NativeToolChange_BlocksJogUntilControllerEntersToolState()
     {
         var machineState = new MachineState { IsGrblHalToolChange = true };
+        var (processor, _, _, _, _) = CreateProcessor(machineState);
+
+        var result = await processor.ProcessAsync("$J=G21G91X10F500", CreateContext(machineState));
+
+        Assert.False(result.ShouldContinue);
+    }
+
+    [Fact]
+    public async Task NativeToolChange_AllowsJogging()
+    {
+        var machineState = new MachineState { IsGrblHalToolChange = true, IsGrblHalToolChangeReady = true };
         var (processor, _, _, _, _) = CreateProcessor(machineState);
 
         var result = await processor.ProcessAsync("$J=G21G91X10F500", CreateContext(machineState));
