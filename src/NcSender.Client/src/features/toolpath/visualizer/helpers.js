@@ -1128,63 +1128,10 @@ export const createCoordinateAxes = (size = 50) => {
     return group;
 };
 
-export const createDynamicAxisLabels = (workOffset = { x: 0, y: 0, z: 0 }, view = 'top') => {
+export const createDynamicAxisLabels = () => {
+    // Axis directions are already identified by the colored coordinate axes.
+    // Keep this helper returning an empty group so existing callers remain compatible.
     const group = new THREE.Group();
-    const wco = workOffset || { x: 0, y: 0, z: 0 };
-    const labelOffset = 100; // 100mm from crosshair on each axis
-
-    const createAxisLabel = (text, position, color) => {
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d');
-        canvas.width = 128;
-        canvas.height = 128;
-
-        // Ensure a transparent background
-        context.globalAlpha = 1.0;
-        context.clearRect(0, 0, canvas.width, canvas.height);
-
-        const colorStr = `#${color.toString(16).padStart(6, '0')}`;
-
-        context.font = 'bold 72px Arial';
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-
-        // Add a thick outline for contrast against toolpath colors
-        context.strokeStyle = '#000000';
-        context.lineWidth = 12;
-        context.strokeText(text, canvas.width / 2, canvas.height / 2);
-
-        // Main fill
-        context.fillStyle = colorStr;
-        context.fillText(text, canvas.width / 2, canvas.height / 2);
-
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.needsUpdate = true;
-        const spriteMaterial = new THREE.SpriteMaterial({
-            map: texture,
-            transparent: true,
-            opacity: 0.75,
-            alphaTest: 0.01
-        });
-        const sprite = new THREE.Sprite(spriteMaterial);
-        sprite.position.copy(position);
-        sprite.scale.set(30, 30, 1);
-        return sprite;
-    };
-
-    // Position labels at crosshair (WCO) + 100mm offset on each axis
-    const xPos = new THREE.Vector3(wco.x + labelOffset, wco.y, wco.z);
-    const yPos = new THREE.Vector3(wco.x, wco.y + labelOffset, wco.z);
-    const zPos = new THREE.Vector3(wco.x, wco.y, wco.z + labelOffset);
-
-    group.add(createAxisLabel('X', xPos, 0xcc6666)); // Muted red
-    if (view !== 'front') {
-        group.add(createAxisLabel('Y', yPos, 0x4d994d)); // Darker green (hide in side view)
-    }
-    if (view !== 'top') {
-        group.add(createAxisLabel('Z', zPos, 0x6666cc)); // Muted blue (hide in top view)
-    }
-
     group.name = 'axis-labels';
     return group;
 };
