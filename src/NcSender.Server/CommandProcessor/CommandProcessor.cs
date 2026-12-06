@@ -72,7 +72,14 @@ public class CommandProcessor : ICommandProcessor
         if (holdResult is not null)
             return holdResult;
 
-        // 3. Bitfield setting validation
+        // 3. During a native grblHAL M6 wait, allow only jogging and realtime
+        // controls. Do not use IsToolChanging here: that flag also covers
+        // ncSender's own sentinel-driven tool-change macros.
+        var nativeToolChangeResult = CheckGrblHalToolChangeSafety(command, processorContext);
+        if (nativeToolChangeResult is not null)
+            return nativeToolChangeResult;
+
+        // 4. Bitfield setting validation
         var bitfieldResult = await CheckBitfieldSettingAsync(command, processorContext);
         if (bitfieldResult is not null)
             return bitfieldResult;
@@ -522,6 +529,31 @@ public class CommandProcessor : ICommandProcessor
 
         // Block everything else
         _logger.LogDebug("Hold safety: Blocking command \"{Command}\"", trimmed);
+        return CreateCancelledResult(ctx, trimmed);
+    }
+
+    private CommandProcessorResult? CheckGrblHalToolChangeSafety(string command, CommandProcessorContext ctx)
+    {
+        if (!ctx.MachineState.IsGrblHalToolChange)
+            return null;
+
+        var trimmed = command.Trim();
+
+        // The controller's realtime controls must remain available, and $J=
+        // is the only ordinary command permitted while the operator changes
+        // the tool. Jog cancellation is realtime (0x85) and passes here too.
+        if (trimmed.Length == 1)
+        {
+            var c = trimmed[0];
+            if (c is '!' or '~' or '?' or '\\x18' or '\\x84' or '\\x85' or '\\x87' || c >= 0x80)
+                return null;
+        }
+
+        if (GcodePatterns.IsJogCommand(trimmed)
+            || trimmed.Equals("$NCSENDER_CLEAR_MSG", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        _logger.LogDebug("grblHAL tool-change safety: Blocking command \\"{Command}\\"", trimmed);
         return CreateCancelledResult(ctx, trimmed);
     }
 
