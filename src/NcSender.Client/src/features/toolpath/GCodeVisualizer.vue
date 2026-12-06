@@ -1193,7 +1193,7 @@ const isJobActive = computed(() => {
 const canPause = computed(() => {
   if (!isMachineConnected.value || !props.jobLoaded?.filename) return false;
   const state = normalizedSenderStatus.value;
-  return state === 'running' || state === 'tool-changing';
+  return state === 'running' || (state === 'tool-changing' && props.jobLoaded?.status === 'running');
 });
 
 const canStop = computed(() => {
