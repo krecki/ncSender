@@ -130,7 +130,7 @@ public class CommandProcessorTests
     // --- Native grblHAL Tool Change ---
 
     [Fact]
-    public async Task NativeM6_CapabilityPreLatchesJobPause()
+    public async Task NativeM6_CapabilityPreLatchesStreamWithoutExposingJogState()
     {
         var machineState = new MachineState { Tool = 1, SupportsGrblHalToolChange = true };
         var (processor, context, _, _, _) = CreateProcessor(machineState);
