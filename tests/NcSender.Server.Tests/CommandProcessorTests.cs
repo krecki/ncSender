@@ -127,6 +127,45 @@ public class CommandProcessorTests
         Assert.Equal("G0 X10", result.Commands[0].Command);
     }
 
+    // --- Native grblHAL Tool Change ---
+
+    [Fact]
+    public async Task NativeToolChange_BlocksOrdinaryGcode()
+    {
+        var machineState = new MachineState { IsGrblHalToolChange = true };
+        var (processor, _, _, _, _) = CreateProcessor(machineState);
+
+        var result = await processor.ProcessAsync("G1 X10 F500", CreateContext(machineState));
+
+        Assert.False(result.ShouldContinue);
+    }
+
+    [Fact]
+    public async Task NativeToolChange_AllowsJogging()
+    {
+        var machineState = new MachineState { IsGrblHalToolChange = true };
+        var (processor, _, _, _, _) = CreateProcessor(machineState);
+
+        var result = await processor.ProcessAsync("$J=G21G91X10F500", CreateContext(machineState));
+
+        Assert.True(result.ShouldContinue);
+        Assert.Single(result.Commands);
+        Assert.Equal("$J=G21G91X10F500", result.Commands[0].Command);
+    }
+
+    [Fact]
+    public async Task NativeToolChange_AllowsCycleStartRealtimeCommand()
+    {
+        var machineState = new MachineState { IsGrblHalToolChange = true };
+        var (processor, _, _, _, _) = CreateProcessor(machineState);
+
+        var result = await processor.ProcessAsync("~", CreateContext(machineState));
+
+        Assert.True(result.ShouldContinue);
+        Assert.Single(result.Commands);
+        Assert.Equal("~", result.Commands[0].Command);
+    }
+
     // --- Same-Tool M6 Skip ---
 
     [Fact]
