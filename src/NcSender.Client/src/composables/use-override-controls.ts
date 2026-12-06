@@ -116,6 +116,21 @@ export function useOverrideControls() {
 
   const feed = createOverride(() => appStore.status.feedrateOverride, FEED_COMMANDS);
   const spindle = createOverride(() => appStore.status.spindleOverride, SPINDLE_COMMANDS);
+  const rapid = ref(100);
+  watch(() => appStore.status.rapidOverride, (reported) => {
+    if (typeof reported === 'number') rapid.value = reported;
+  }, { immediate: true });
+  const setRapid = (target: number) => {
+    const levels: Record<number, string> = {
+      100: REALTIME.RAPID_100,
+      50: REALTIME.RAPID_50,
+      25: REALTIME.RAPID_25
+    };
+    const command = levels[target];
+    if (!command || rapid.value === target) return;
+    rapid.value = target;
+    sendRealtime(command).catch((error) => console.error('Failed to set rapid override:', error));
+  };
 
   let repeatDelay: ReturnType<typeof setTimeout> | null = null;
   let repeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -142,6 +157,7 @@ export function useOverrideControls() {
   return {
     feed,
     spindle,
+    rapid: reactive({ value: rapid, set: setRapid }),
     startRepeat,
     stopRepeat
   };
