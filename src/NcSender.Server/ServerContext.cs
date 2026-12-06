@@ -25,7 +25,7 @@ public class ServerContext : IServerContext
         var connected = State.MachineState.Connected;
         var machineStatus = State.MachineState.Status?.ToLowerInvariant();
         var homed = State.MachineState.Homed;
-        var isToolChanging = State.MachineState.IsToolChanging;
+        var isToolChanging = State.MachineState.IsToolChanging || State.MachineState.IsGrblHalToolChange;
         var isProbing = State.MachineState.IsProbing;
         var jobIsRunning = State.JobLoaded?.Status == "running";
         var useDoorAsPause = _settings.GetSetting<bool>("useDoorAsPause");
