@@ -35,6 +35,8 @@ public class CncEventBridge
     private readonly StateDeltaTracker _deltaTracker = new();
     private int? _lastAlarmCode; // V1 parity: persist alarm code across status reports
     private bool _alarmFromStartup; // code came from the status substate only, never an ALARM:N line
+    private bool _wasGrblHalToolState;
+    private int _grblHalToolChangeAckSent;
 
     private static readonly Regex PluginMessageRegex = new(
         @"\[MSG[,\s]*:?\s*PLUGIN_([^:]+):([^\]]+)\]",
@@ -169,6 +171,29 @@ public class CncEventBridge
         var prevStatus = state.MachineState.Status;
         var prevFeedOverride = state.MachineState.FeedrateOverride;
 
+        // grblHAL reports its native M6 wait as the distinct "Tool" machine
+        // state. Latch it once on entry: after 0xA3 the controller may report
+        // Idle while it still waits for Cycle Start, so the sender must retain
+        // its own pause until the operator resumes.
+        var isGrblHalToolState = string.Equals(status.Status, "Tool", StringComparison.OrdinalIgnoreCase);
+        if (isGrblHalToolState && !_wasGrblHalToolState)
+        {
+            state.MachineState.IsGrblHalToolChange = true;
+            var waitingJob = state.JobLoaded;
+            if (waitingJob is not null && waitingJob.Status == "running")
+            {
+                waitingJob.Status = "paused";
+                waitingJob.JobPauseAt = DateTime.UtcNow;
+            }
+        }
+        _wasGrblHalToolState = isGrblHalToolState;
+
+        // A repeated Tool report retries the acknowledgement if the first
+        // write failed. It is sent once on success, not once per status poll.
+        if (isGrblHalToolState && state.MachineState.IsGrblHalToolChange
+            && Interlocked.CompareExchange(ref _grblHalToolChangeAckSent, 1, 0) == 0)
+            _ = AcknowledgeGrblHalToolChangeAsync();
+
         // Merge status into machineState preserving non-report fields
         state.MachineState.Status = status.Status;
         state.MachineState.Homed = status.Homed;
@@ -276,6 +301,26 @@ public class CncEventBridge
         state.GreetingMessage = _controller.GreetingMessage;
 
         BroadcastStateDelta();
+    }
+
+    private async Task AcknowledgeGrblHalToolChangeAsync()
+    {
+        try
+        {
+            var result = await _controller.SendCommandAsync("\\xA3", new CommandOptions
+            {
+                Meta = new CommandMeta { SourceId = "system" }
+            });
+            if (result.Status == "error")
+                throw new InvalidOperationException(result.ErrorMessage ?? "Controller rejected the grblHAL tool-change acknowledgement");
+
+            _logger.LogInformation("Acknowledged grblHAL native tool change with realtime 0xA3");
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Exchange(ref _grblHalToolChangeAckSent, 0);
+            _logger.LogError(ex, "Failed to acknowledge grblHAL native tool change; will retry on the next Tool status report");
+        }
     }
 
     // After a Stop's soft reset: $G again, in case no greeting follows (a
@@ -417,6 +462,13 @@ public class CncEventBridge
     {
         var state = _context.State;
         state.MachineState.Connected = isConnected;
+
+        if (!isConnected)
+        {
+            state.MachineState.IsGrblHalToolChange = false;
+            _wasGrblHalToolState = false;
+            Interlocked.Exchange(ref _grblHalToolChangeAckSent, 0);
+        }
 
         // Anything queued is gone across a connect/disconnect boundary.
         _toolProjection.Reset();
@@ -1321,6 +1373,9 @@ public class CncEventBridge
     {
         var state = _context.State;
         state.MachineState.ZeroKeepTool = 0;
+        state.MachineState.IsGrblHalToolChange = false;
+        _wasGrblHalToolState = false;
+        Interlocked.Exchange(ref _grblHalToolChangeAckSent, 0);
         if (state.MachineState.IsToolChanging)
         {
             state.MachineState.IsToolChanging = false;
@@ -1370,6 +1425,14 @@ public class CncEventBridge
 
     private void OnResume()
     {
+        // Cycle Start (~) releases the native grblHAL tool-change latch. Keep
+        // ncSender's independent sentinel-based IsToolChanging untouched.
+        if (_context.State.MachineState.IsGrblHalToolChange)
+        {
+            _context.State.MachineState.IsGrblHalToolChange = false;
+            Interlocked.Exchange(ref _grblHalToolChangeAckSent, 0);
+        }
+
         // Update job state if a job is paused
         var job = _context.State.JobLoaded;
         if (job is not null && job.Status == "paused")
