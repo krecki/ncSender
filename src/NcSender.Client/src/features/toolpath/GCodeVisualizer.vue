@@ -2146,7 +2146,7 @@ const initThreeJS = () => {
   // Initial machine-bounds wireframe.
   rebuildMachineBoundsBox();
 
-  axesGroup = createCoordinateAxes({ x: resolveGridSize(props.gridSizeX), y: resolveGridSize(props.gridSizeY), z: resolveZTravel(props.zMaxTravel) });
+  axesGroup = createCoordinateAxes({ x: resolveGridSize(props.gridSizeX), y: resolveGridSize(props.gridSizeY), z: (resolvedOrientation.value.zHome === 'min' ? 1 : -1) * resolveZTravel(props.zMaxTravel) });
   // Position axes at crosshair (WCO position), on the grid surface
   const initWco = props.workOffset || { x: 0, y: 0, z: 0 };
   axesGroup.position.set(initWco.x, initWco.y, initWco.z + 0.1);
