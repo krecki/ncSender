@@ -307,7 +307,7 @@ public class CncEventBridge
     {
         try
         {
-            var result = await _controller.SendCommandAsync("\\xA3", new CommandOptions
+            var result = await _controller.SendCommandAsync("\xA3", new CommandOptions
             {
                 Meta = new CommandMeta { SourceId = "system" }
             });
