@@ -32,6 +32,39 @@ export const loadTexture = (url) => new Promise((resolve) => {
 export const generateCuttingPointer = () => {
     const group = new THREE.Group();
 
+    const modelGroup = new THREE.Group();
+    modelGroup.name = 'full-spindle-model';
+    group.add(modelGroup);
+
+    const markerGroup = new THREE.Group();
+    markerGroup.name = 'compact-spindle-marker';
+    const markerColor = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || '#1abc9c';
+    const markerMaterial = new THREE.MeshBasicMaterial({
+        color: markerColor, depthTest: false, depthWrite: false,
+        transparent: true, opacity: 0.95
+    });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 12, 12), markerMaterial);
+    stem.position.z = 6;
+    stem.renderOrder = 1100;
+    markerGroup.add(stem);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 12), markerMaterial);
+    tip.renderOrder = 1101;
+    markerGroup.add(tip);
+    const tipRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.4, 3.2, 32),
+        new THREE.MeshBasicMaterial({ color: markerColor, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+    );
+    tipRing.position.z = 0.15;
+    tipRing.renderOrder = 1102;
+    markerGroup.add(tipRing);
+    group.add(markerGroup);
+    group.userData.setDisplayMode = (mode) => {
+        group.userData.displayMode = mode;
+        modelGroup.visible = mode === 'full';
+        markerGroup.visible = mode === 'marker';
+    };
+    group.userData.setDisplayMode('full');
+
     // Pre-OBJ setBitVisible: just records the desired state in
     // `pendingBitVisible`. The real setter (which iterates the bit
     // meshes) is installed once the OBJ load completes and reads this
@@ -157,7 +190,7 @@ export const generateCuttingPointer = () => {
 
                     obj.position.z += 10;
 
-                    group.add(obj);
+                    modelGroup.add(obj);
                     group.userData.onLoaded?.();
 
                     // The OBJ is structured with named groups (g Bit / g Nut
@@ -207,7 +240,7 @@ export const generateCuttingPointer = () => {
                     cone.position.z = -5;
                     cone.renderOrder = 1000; // Higher than gcode
                     material.depthTest = false; // Always render on top
-                    group.add(cone);
+                    modelGroup.add(cone);
                 }
             );
         },
@@ -242,7 +275,7 @@ export const generateCuttingPointer = () => {
                     const center = boxScaled.getCenter(new THREE.Vector3());
                     obj.position.sub(center);
                     obj.position.z += 11.5;
-                    group.add(obj);
+                    modelGroup.add(obj);
                     group.userData.onLoaded?.();
 
                     // Mirror the MTL path: apply any opacity set before the load resolved.
@@ -259,7 +292,7 @@ export const generateCuttingPointer = () => {
                     const cone = new THREE.Mesh(geometry, material);
                     cone.rotation.x = Math.PI;
                     cone.position.z = -5;
-                    group.add(cone);
+                    modelGroup.add(cone);
                 }
             );
         }
