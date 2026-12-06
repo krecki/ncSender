@@ -57,8 +57,9 @@ internal class GcodeJobProcessor
     // sees: an M0 in the g-code itself, or a feed hold from a pendant.
     private async Task WaitWhileHeldAsync()
     {
-        while (!_isStopped && _context.State.MachineState.Status
-                   .StartsWith("Hold", StringComparison.OrdinalIgnoreCase))
+        while (!_isStopped && (
+                   _context.State.MachineState.Status.StartsWith("Hold", StringComparison.OrdinalIgnoreCase)
+                   || _context.State.MachineState.IsGrblHalToolChange))
         {
             await Task.Delay(50);
         }

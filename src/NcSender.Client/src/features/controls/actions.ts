@@ -353,7 +353,7 @@ export function registerCoreKeyboardActions(): void {
 
     const hasJob = Boolean(serverState.jobLoaded?.filename);
 
-    return isConnected.value && hasJob && (status === 'idle' || status === 'hold');
+    return isConnected.value && hasJob && (status === 'idle' || status === 'hold' || (status === 'tool-changing' && serverState.jobLoaded?.status === 'paused'));
   };
 
   const canPause = () => {
@@ -364,15 +364,15 @@ export function registerCoreKeyboardActions(): void {
     const status = senderStatus.value;
     const hasJob = Boolean(serverState.jobLoaded?.filename);
 
-    return isConnected.value && hasJob && (status === 'running' || status === 'tool-changing');
+    return isConnected.value && hasJob && (status === 'running' || (status === 'tool-changing' && serverState.jobLoaded?.status === 'running'));
   };
 
   const canStop = () => {
     if (!keyBindingStore.isInputActive.value) {
       return false;
     }
-    const { isJobRunning } = store;
-    return isJobRunning.value;
+    const { isJobRunning, senderStatus } = store;
+    return isJobRunning.value || senderStatus.value === 'tool-changing';
   };
 
   commandRegistry.register({
@@ -383,7 +383,7 @@ export function registerCoreKeyboardActions(): void {
     handler: async () => {
       try {
         const status = store.senderStatus.value;
-        const isOnHold = status === 'hold' || status === 'door';
+        const isOnHold = status === 'hold' || status === 'door' || status === 'tool-changing';
 
         if (isOnHold) {
           await api.controlGCodeJob('resume');

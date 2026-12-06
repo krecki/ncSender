@@ -576,6 +576,7 @@ h2, h3 {
   gap: 4px;
 }
 
+
 .work-coord {
   font-size: 1rem;
   font-weight: 700;

@@ -474,6 +474,46 @@ public class GcodeJobProcessorTests : IDisposable
     }
 
     [Fact]
+    public async Task NativeGrblHalToolChange_HoldsTheStreamUntilCycleStart()
+    {
+        var gcode = "G0 X1\nG0 X2\n";
+        var cachePath = SetupCacheFile(gcode);
+        try
+        {
+            var (processor, controller, context) = CreateProcessor(gcode, 2);
+            context.Object.State.MachineState.Status = "Idle";
+
+            var sent = 0;
+            controller.Setup(c => c.SendCommandAsync(
+                    It.IsAny<string>(), It.IsAny<CommandOptions?>(), It.IsAny<CancellationToken>()))
+                .Callback<string, CommandOptions?, CancellationToken>((_, _, _) =>
+                {
+                    if (Interlocked.Increment(ref sent) == 1)
+                        context.Object.State.MachineState.IsGrblHalToolChange = true;
+                })
+                .ReturnsAsync(new CommandResult { Status = "success" });
+
+            var releaseAfterCycleStart = Task.Run(async () =>
+            {
+                await Task.Delay(250);
+                var commandsWhileWaiting = Volatile.Read(ref sent);
+                context.Object.State.MachineState.IsGrblHalToolChange = false;
+                return commandsWhileWaiting;
+            });
+
+            await processor.ProcessLinesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            var commandsWhileWaiting = await releaseAfterCycleStart;
+
+            Assert.Equal(1, commandsWhileWaiting);
+            Assert.Equal(2, sent);
+        }
+        finally
+        {
+            if (File.Exists(cachePath)) File.Delete(cachePath);
+        }
+    }
+
+    [Fact]
     public async Task CleanRun_LeavesNoFailureReason()
     {
         var gcode = "G0 X1\nG0 X2\n";

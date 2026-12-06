@@ -73,6 +73,19 @@ public class GrblParserTests
         Assert.Equal(2, received.ActiveProbe);
     }
 
+    [Fact]
+    public void GrblHal_NewOpt_RecognisesNativeToolChangeCapability()
+    {
+        var protocol = new GrblHalProtocol();
+        var state = new MachineState();
+
+        var handled = protocol.TryHandleData("[NEWOPT:ENUMS,RT+,HOME,PROBES=3,ES,EXPR,TC,SED]", state, out var changed);
+
+        Assert.True(handled);
+        Assert.True(changed);
+        Assert.True(state.SupportsGrblHalToolChange);
+    }
+
     // --- Protocol Pn Normalization ---
 
     [Fact]

@@ -32,6 +32,45 @@ export const loadTexture = (url) => new Promise((resolve) => {
 export const generateCuttingPointer = () => {
     const group = new THREE.Group();
 
+    const modelGroup = new THREE.Group();
+    modelGroup.name = 'full-spindle-model';
+    group.add(modelGroup);
+
+    const markerGroup = new THREE.Group();
+    markerGroup.name = 'compact-spindle-marker';
+    const markerColor = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || '#1abc9c';
+    const markerMaterial = new THREE.MeshBasicMaterial({
+        color: markerColor, depthTest: false, depthWrite: false,
+        transparent: true, opacity: 0.95
+    });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 12, 12), markerMaterial);
+    stem.rotation.x = Math.PI / 2; // CylinderGeometry is Y-aligned by default; rotate it to the Z axis.
+    stem.position.z = 6;
+    stem.renderOrder = 1100;
+    markerGroup.add(stem);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 12), markerMaterial);
+    tip.renderOrder = 1101;
+    markerGroup.add(tip);
+    const tipRingMaterial = new THREE.MeshBasicMaterial({ color: markerColor, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+    const tipRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.4, 3.2, 32),
+        tipRingMaterial
+    );
+    tipRing.position.z = 0.15;
+    tipRing.renderOrder = 1102;
+    markerGroup.add(tipRing);
+    group.add(markerGroup);
+    group.userData.setDisplayMode = (mode) => {
+        group.userData.displayMode = mode;
+        modelGroup.visible = mode === 'full';
+        markerGroup.visible = mode === 'marker';
+    };
+    group.userData.setDisplayMode('full');
+    group.userData.setMarkerColor = (color) => {
+        markerMaterial.color.set(color);
+        tipRingMaterial.color.set(color);
+    };
+
     // Pre-OBJ setBitVisible: just records the desired state in
     // `pendingBitVisible`. The real setter (which iterates the bit
     // meshes) is installed once the OBJ load completes and reads this
@@ -157,7 +196,7 @@ export const generateCuttingPointer = () => {
 
                     obj.position.z += 10;
 
-                    group.add(obj);
+                    modelGroup.add(obj);
                     group.userData.onLoaded?.();
 
                     // The OBJ is structured with named groups (g Bit / g Nut
@@ -207,7 +246,7 @@ export const generateCuttingPointer = () => {
                     cone.position.z = -5;
                     cone.renderOrder = 1000; // Higher than gcode
                     material.depthTest = false; // Always render on top
-                    group.add(cone);
+                    modelGroup.add(cone);
                 }
             );
         },
@@ -242,7 +281,7 @@ export const generateCuttingPointer = () => {
                     const center = boxScaled.getCenter(new THREE.Vector3());
                     obj.position.sub(center);
                     obj.position.z += 11.5;
-                    group.add(obj);
+                    modelGroup.add(obj);
                     group.userData.onLoaded?.();
 
                     // Mirror the MTL path: apply any opacity set before the load resolved.
@@ -259,7 +298,7 @@ export const generateCuttingPointer = () => {
                     const cone = new THREE.Mesh(geometry, material);
                     cone.rotation.x = Math.PI;
                     cone.position.z = -5;
-                    group.add(cone);
+                    modelGroup.add(cone);
                 }
             );
         }
@@ -970,47 +1009,6 @@ export const createWorkspaceOutline = ({ gridSizeX = 1220, gridSizeY = 1220, wor
     edgeLine.renderOrder = 1;
     group.add(edgeLine);
 
-    {
-        const labelText = 'CURRENT WORKSPACE Z0 (FRONT)';
-        const canvasScale = 4;
-        const fontPx = 56;
-        const padPx = 20;
-        const measureCanvas = document.createElement('canvas');
-        const mctx = measureCanvas.getContext('2d', { willReadFrequently: true });
-        mctx.font = `bold ${fontPx}px Arial`;
-        const textWidthLogical = Math.ceil(mctx.measureText(labelText).width) + padPx * 2;
-        const labelCanvas = document.createElement('canvas');
-        const canvasLogicalWidth = textWidthLogical;
-        const canvasLogicalHeight = 96;
-        labelCanvas.width = canvasLogicalWidth * canvasScale;
-        labelCanvas.height = canvasLogicalHeight * canvasScale;
-        const lctx = labelCanvas.getContext('2d', { willReadFrequently: true });
-        lctx.font = `bold ${fontPx * canvasScale}px Arial`;
-        lctx.textAlign = 'center';
-        lctx.textBaseline = 'middle';
-        lctx.fillStyle = 'rgba(190, 220, 245, 0.95)';
-        lctx.fillText(labelText, labelCanvas.width / 2, labelCanvas.height / 2);
-
-        const labelTexture = new THREE.CanvasTexture(labelCanvas);
-        labelTexture.needsUpdate = true;
-        const labelMaterial = new THREE.MeshBasicMaterial({
-            map: labelTexture,
-            transparent: true,
-            depthWrite: false
-        });
-        const labelWidth = Math.min(300, Math.max(150, (maxX - minX) * 0.22));
-        const labelHeight = labelWidth * (canvasLogicalHeight / canvasLogicalWidth);
-        const labelGeom = new THREE.PlaneGeometry(labelWidth, labelHeight);
-        const labelMesh = new THREE.Mesh(labelGeom, labelMaterial);
-        labelMesh.position.set(
-            (minX + maxX) / 2,
-            minY + labelHeight / 2 + 4,
-            crosshairZ + 0.05
-        );
-        labelMesh.renderOrder = 2;
-        group.add(labelMesh);
-    }
-
     // Workspace-relative tick labels — same placement as the pre-refactor grid.
     const shouldLabel = (value, crosshairPos) => {
         const relative = value - crosshairPos;
@@ -1053,11 +1051,12 @@ export const createWorkspaceOutline = ({ gridSizeX = 1220, gridSizeY = 1220, wor
 
 export const createCoordinateAxes = (size = 50) => {
     const group = new THREE.Group();
+    const lengths = typeof size === 'number' ? { x: size, y: size, z: size } : size;
 
     // X axis (red) - pointing right in standard CNC orientation
     const xGeometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(size, 0, 0)
+        new THREE.Vector3(lengths.x, 0, 0)
     ]);
     const xMaterial = new THREE.LineBasicMaterial({
         color: 0xff0000,
@@ -1069,7 +1068,7 @@ export const createCoordinateAxes = (size = 50) => {
     // Y axis (green) - pointing forward in standard CNC orientation
     const yGeometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, size, 0)
+        new THREE.Vector3(0, lengths.y, 0)
     ]);
     const yMaterial = new THREE.LineBasicMaterial({
         color: 0x00ff00,
@@ -1081,7 +1080,7 @@ export const createCoordinateAxes = (size = 50) => {
     // Z axis (blue) - pointing up in standard CNC orientation
     const zGeometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, 0, size)
+        new THREE.Vector3(0, 0, lengths.z)
     ]);
     const zMaterial = new THREE.LineBasicMaterial({
         color: 0x0000ff,
@@ -1094,63 +1093,10 @@ export const createCoordinateAxes = (size = 50) => {
     return group;
 };
 
-export const createDynamicAxisLabels = (workOffset = { x: 0, y: 0, z: 0 }, view = 'top') => {
+export const createDynamicAxisLabels = () => {
+    // Axis directions are already identified by the colored coordinate axes.
+    // Keep this helper returning an empty group so existing callers remain compatible.
     const group = new THREE.Group();
-    const wco = workOffset || { x: 0, y: 0, z: 0 };
-    const labelOffset = 100; // 100mm from crosshair on each axis
-
-    const createAxisLabel = (text, position, color) => {
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d');
-        canvas.width = 128;
-        canvas.height = 128;
-
-        // Ensure a transparent background
-        context.globalAlpha = 1.0;
-        context.clearRect(0, 0, canvas.width, canvas.height);
-
-        const colorStr = `#${color.toString(16).padStart(6, '0')}`;
-
-        context.font = 'bold 72px Arial';
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-
-        // Add a thick outline for contrast against toolpath colors
-        context.strokeStyle = '#000000';
-        context.lineWidth = 12;
-        context.strokeText(text, canvas.width / 2, canvas.height / 2);
-
-        // Main fill
-        context.fillStyle = colorStr;
-        context.fillText(text, canvas.width / 2, canvas.height / 2);
-
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.needsUpdate = true;
-        const spriteMaterial = new THREE.SpriteMaterial({
-            map: texture,
-            transparent: true,
-            opacity: 0.75,
-            alphaTest: 0.01
-        });
-        const sprite = new THREE.Sprite(spriteMaterial);
-        sprite.position.copy(position);
-        sprite.scale.set(30, 30, 1);
-        return sprite;
-    };
-
-    // Position labels at crosshair (WCO) + 100mm offset on each axis
-    const xPos = new THREE.Vector3(wco.x + labelOffset, wco.y, wco.z);
-    const yPos = new THREE.Vector3(wco.x, wco.y + labelOffset, wco.z);
-    const zPos = new THREE.Vector3(wco.x, wco.y, wco.z + labelOffset);
-
-    group.add(createAxisLabel('X', xPos, 0xcc6666)); // Muted red
-    if (view !== 'front') {
-        group.add(createAxisLabel('Y', yPos, 0x4d994d)); // Darker green (hide in side view)
-    }
-    if (view !== 'top') {
-        group.add(createAxisLabel('Z', zPos, 0x6666cc)); // Muted blue (hide in top view)
-    }
-
     group.name = 'axis-labels';
     return group;
 };

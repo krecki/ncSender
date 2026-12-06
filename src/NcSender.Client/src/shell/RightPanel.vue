@@ -89,7 +89,7 @@ const isJogDisabled = computed(() => {
   if (props.jobLoaded?.status === 'running') return true;
 
   const status = normalizedSenderStatus.value;
-  return status === 'homing' || status === 'probing' || status === 'tool-changing' || status === 'alarm';
+  return status === 'homing' || status === 'probing' || status === 'alarm';
 });
 </script>
 

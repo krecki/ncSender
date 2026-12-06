@@ -72,12 +72,19 @@ public class CommandProcessor : ICommandProcessor
         if (holdResult is not null)
             return holdResult;
 
-        // 3. Bitfield setting validation
+        // 3. During a native grblHAL M6 wait, allow only jogging and realtime
+        // controls. Do not use IsToolChanging here: that flag also covers
+        // ncSender's own sentinel-driven tool-change macros.
+        var nativeToolChangeResult = CheckGrblHalToolChangeSafety(command, processorContext);
+        if (nativeToolChangeResult is not null)
+            return nativeToolChangeResult;
+
+        // 4. Bitfield setting validation
         var bitfieldResult = await CheckBitfieldSettingAsync(command, processorContext);
         if (bitfieldResult is not null)
             return bitfieldResult;
 
-        // 4. $NCSENDER_CLEAR_MSG handling
+        // 5. $NCSENDER_CLEAR_MSG handling
         if (command.Trim().Equals("$NCSENDER_CLEAR_MSG", StringComparison.OrdinalIgnoreCase))
         {
             return HandleClearMsg(processorContext);
@@ -95,14 +102,14 @@ public class CommandProcessor : ICommandProcessor
             return await HandleSafeZAsync(processorContext);
         }
 
-        // 5. Check if this is a valid M6 command
+        // 6. Check if this is a valid M6 command
         var m6Parse = GcodePatterns.ParseM6Command(command);
         var isValidM6 = m6Parse.Matched && m6Parse.ToolNumber is not null;
 
-        // 6. Check if this is a $TLS command
+        // 7. Check if this is a $TLS command
         var isTLS = GcodePatterns.IsTlsCommand(command);
 
-        // 7. Same-tool M6 skip
+        // 8. Same-tool M6 skip
         // Expansion runs ahead of execution, so ask the projection what will
         // be loaded by the time this line runs — not what is loaded now.
         var currentTool = _toolProjection.EffectiveToolFor(machineState.Tool);
@@ -155,6 +162,18 @@ public class CommandProcessor : ICommandProcessor
         {
             _context.State.MachineState.IsToolChanging = true;
             _ = _broadcaster.Broadcast("server-state-updated", _context.State, NcSenderJsonContext.Default.ServerState);
+        }
+
+        // If this grblHAL advertises native M6 support ([NEWOPT:...TC...]),
+        // latch the pause before sending M6. This closes the race where the
+        // status poll reporting "Tool" arrives just after the M6 ack and the
+        // stream could otherwise queue the next program line first.
+        if (isValidM6 && !sameToolCheck.IsSameTool && machineState.SupportsGrblHalToolChange)
+        {
+            // Pause the sender stream immediately, but leave the UI in its
+            // running state until the controller reports Tool. That report
+            // is the point at which jogging and Cycle Start become available.
+            machineState.IsGrblHalToolChange = true;
         }
 
         // 13. Same-tool M6 skip
@@ -522,6 +541,33 @@ public class CommandProcessor : ICommandProcessor
 
         // Block everything else
         _logger.LogDebug("Hold safety: Blocking command \"{Command}\"", trimmed);
+        return CreateCancelledResult(ctx, trimmed);
+    }
+
+    private CommandProcessorResult? CheckGrblHalToolChangeSafety(string command, CommandProcessorContext ctx)
+    {
+        if (!ctx.MachineState.IsGrblHalToolChange)
+            return null;
+
+        var trimmed = command.Trim();
+
+        // The controller's realtime controls must remain available, and $J=
+        // is the only ordinary command permitted while the operator changes
+        // the tool. Jog cancellation is realtime (0x85) and passes here too.
+        if (trimmed.Length == 1)
+        {
+            var c = trimmed[0];
+            if (c is '!' or '~' or '?' or '\x18' or '\x84' or '\x85' or '\x87' || c >= 0x80)
+                return null;
+        }
+
+        if (trimmed.Equals("$NCSENDER_CLEAR_MSG", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (GcodePatterns.IsJogCommand(trimmed) && ctx.MachineState.IsGrblHalToolChangeReady)
+            return null;
+
+        _logger.LogDebug("grblHAL tool-change safety: Blocking command \"{Command}\"", trimmed);
         return CreateCancelledResult(ctx, trimmed);
     }
 
