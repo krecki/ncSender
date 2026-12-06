@@ -353,7 +353,7 @@ export function registerCoreKeyboardActions(): void {
 
     const hasJob = Boolean(serverState.jobLoaded?.filename);
 
-    return isConnected.value && hasJob && (status === 'idle' || status === 'hold' || status === 'tool-changing');
+    return isConnected.value && hasJob && (status === 'idle' || status === 'hold' || (status === 'tool-changing' && serverState.jobLoaded?.status === 'paused'));
   };
 
   const canPause = () => {
