@@ -164,6 +164,23 @@ public class CommandProcessor : ICommandProcessor
             _ = _broadcaster.Broadcast("server-state-updated", _context.State, NcSenderJsonContext.Default.ServerState);
         }
 
+        // If this grblHAL advertises native M6 support ([NEWOPT:...TC...]),
+        // latch the pause before sending M6. This closes the race where the
+        // status poll reporting "Tool" arrives just after the M6 ack and the
+        // stream could otherwise queue the next program line first.
+        if (isValidM6 && !sameToolCheck.IsSameTool && machineState.SupportsGrblHalToolChange)
+        {
+            machineState.IsGrblHalToolChange = true;
+            var activeJob = _context.State.JobLoaded;
+            if (activeJob is not null && activeJob.Status == "running")
+            {
+                activeJob.Status = "paused";
+                activeJob.JobPauseAt = DateTime.UtcNow;
+            }
+            _context.UpdateSenderStatus();
+            _ = _broadcaster.Broadcast("server-state-updated", _context.State, NcSenderJsonContext.Default.ServerState);
+        }
+
         // 13. Same-tool M6 skip
         if (sameToolCheck.IsSameTool)
         {
