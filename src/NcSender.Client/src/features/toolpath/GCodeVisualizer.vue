@@ -77,6 +77,17 @@
               </label>
               <span>Auto-Fit</span>
             </div>
+            <div class="spindle-display-controls">
+              <button class="view-button spindle-display-button" @click="toggleSpindle" :title="`Spindle display: ${spindleDisplayLabel}`">Spindle</button>
+              <input
+                class="spindle-color-picker"
+                type="color"
+                :value="spindleMarkerColor"
+                aria-label="Spindle marker color"
+                title="Choose spindle marker color"
+                @input="handleSpindleMarkerColorInput"
+              />
+            </div>
           </div>
         </div>
         <div class="file-controls">
@@ -120,15 +131,6 @@
               :style="{ backgroundColor: '#' + tool.color.toString(16).padStart(6, '0') }"
             ></span>
             <span class="legend-label">Tool T{{ tool.number }}</span>
-          </div>
-          <div
-            class="legend-item"
-            :class="{ 'legend-item--disabled': spindleDisplayMode === 'off' }"
-            :title="`Spindle display: ${spindleDisplayLabel} (click to change)`"
-            @click="toggleSpindle"
-          >
-            <span class="dot dot--spindle" :class="{ 'dot--disabled': spindleDisplayMode === 'off' }"></span>
-            <span class="legend-label">Spindle · {{ spindleDisplayLabel }}</span>
           </div>
           <div
             v-if="hasFile"
@@ -553,138 +555,23 @@
             >+</button>
           </div>
         </div>
-        <!-- Spindle panel. Always one row of three cells, the same shape
-             as Feedrate — only what the cells DO changes:
-               program running  → override stepper (unchanged; an override
-                                  only means anything while a program runs)
-               spindle turning  → [ − ][ STOP ][ + ], stepping re-issues at
-                                  the new speed like the feedrate override
-               otherwise        → [ CW ][ rpm ][ CCW ], tap rpm for presets
-             The live readout stays in the header throughout, so nothing
-             needs a second place to show the speed. -->
+        <!-- Rapid override uses the controller's supported 25%, 50%, and 100% presets. -->
         <div class="override-panel">
           <div class="override-row">
-            <span class="override-label">Spindle</span>
+            <span class="override-label">Rapid</span>
             <div class="override-value-stack">
-              <span class="override-value">{{ `${appStore.status.spindleRpmActual} / ${appStore.status.spindleRpmTarget} rpm` }}</span>
+              <span class="override-value">{{ overrideControls.rapid.value }}%</span>
             </div>
           </div>
-          <div class="override-stepper">
-            <template v-if="isJobRunning">
-              <button
-                class="override-step"
-                :disabled="overrideControls.spindle.value <= OVERRIDE_MIN"
-                aria-label="Decrease by 10%"
-                @pointerdown.prevent="overrideControls.startRepeat(() => overrideControls.spindle.step(-10))"
-                @pointerup="overrideControls.stopRepeat"
-                @pointerleave="overrideControls.stopRepeat"
-                @pointercancel="overrideControls.stopRepeat"
-                @contextmenu.prevent
-              >−</button>
-              <button
-                class="override-current"
-                :class="{ 'is-default': overrideControls.spindle.value === 100 }"
-                title="Reset to 100%"
-                @click="overrideControls.spindle.reset()"
-              >{{ overrideControls.spindle.value }}%</button>
-              <button
-                class="override-step"
-                :disabled="overrideControls.spindle.value >= OVERRIDE_MAX"
-                aria-label="Increase by 10%"
-                @pointerdown.prevent="overrideControls.startRepeat(() => overrideControls.spindle.step(10))"
-                @pointerup="overrideControls.stopRepeat"
-                @pointerleave="overrideControls.stopRepeat"
-                @pointercancel="overrideControls.stopRepeat"
-                @contextmenu.prevent
-              >+</button>
-            </template>
-
-            <!-- Turning: centre stops, flanks trim the speed live. -->
-            <template v-else-if="isSpindleTurning">
-              <button
-                class="override-step"
-                :disabled="!canStepRpmDown"
-                aria-label="Decrease spindle speed"
-                @pointerdown.prevent="overrideControls.startRepeat(() => { stepRpm(-1); resendAtCurrentSpeed(); })"
-                @pointerup="overrideControls.stopRepeat"
-                @pointerleave="overrideControls.stopRepeat"
-                @pointercancel="overrideControls.stopRepeat"
-                @contextmenu.prevent
-              >−</button>
-              <button
-                class="override-current spindle-run__stop"
-                :disabled="!storeIsConnected"
-                @click="sendSpindleStop"
-                title="Stop spindle (M5)"
-              >STOP</button>
-              <button
-                class="override-step"
-                :disabled="!canStepRpmUp"
-                aria-label="Increase spindle speed"
-                @pointerdown.prevent="overrideControls.startRepeat(() => { stepRpm(1); resendAtCurrentSpeed(); })"
-                @pointerup="overrideControls.stopRepeat"
-                @pointerleave="overrideControls.stopRepeat"
-                @pointercancel="overrideControls.stopRepeat"
-                @contextmenu.prevent
-              >+</button>
-            </template>
-
-            <!-- Idle: the flanks start it, the centre sets the speed. -->
-            <template v-else>
-              <!-- Starting the spindle is a 1 s hold, never a tap: a brush
-                   against the screen must not spin it up. -->
-              <button
-                class="override-step spindle-run__dir"
-                :disabled="isSpindleRunDisabled"
-                title="Hold to start spindle clockwise (M3)"
-                @pointerdown.prevent="startSpindleHold('cw')"
-                @pointerup="cancelSpindleHold"
-                @pointerleave="cancelSpindleHold"
-                @pointercancel="cancelSpindleHold"
-                @contextmenu.prevent
-              >
-                <span class="spindle-run__hold-fill" :style="{ width: `${spindleHold.dir === 'cw' ? spindleHold.progress : 0}%` }"></span>
-                <svg class="spindle-run__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12a9 9 0 1 1-3.5-7.1"/><polyline points="21 3 21 8 16 8"/>
-                  <text x="12" y="12" class="spindle-run__icon-text">CW</text>
-                </svg>
-                <span>HOLD</span>
-              </button>
-              <button
-                class="override-current spindle-run__value"
-                :class="{ 'is-open': showSpindlePresets }"
-                :disabled="isSpindleRunDisabled"
-                title="Tap for preset speeds"
-                @click.stop="toggleSpindlePresets"
-              >{{ spindleRPM }}</button>
-              <button
-                class="override-step spindle-run__dir"
-                :disabled="isSpindleRunDisabled"
-                title="Hold to start spindle counter-clockwise (M4)"
-                @pointerdown.prevent="startSpindleHold('ccw')"
-                @pointerup="cancelSpindleHold"
-                @pointerleave="cancelSpindleHold"
-                @pointercancel="cancelSpindleHold"
-                @contextmenu.prevent
-              >
-                <span class="spindle-run__hold-fill" :style="{ width: `${spindleHold.dir === 'ccw' ? spindleHold.progress : 0}%` }"></span>
-                <svg class="spindle-run__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 12a9 9 0 1 0 3.5-7.1"/><polyline points="3 3 3 8 8 8"/>
-                  <text x="12" y="12" class="spindle-run__icon-text">CCW</text>
-                </svg>
-                <span>HOLD</span>
-              </button>
-            </template>
-
-            <div v-if="showSpindlePresets" class="spindle-run__presets" @pointerdown.stop>
-              <button
-                v-for="v in rpmPresets"
-                :key="v"
-                class="spindle-run__preset"
-                :class="{ 'is-current': v === spindleRPM }"
-                @click="applyPreset(v)"
-              >{{ v }}</button>
-            </div>
+          <div class="override-stepper rapid-override-stepper">
+            <button
+              v-for="level in [25, 50, 100]"
+              :key="level"
+              class="override-current rapid-override-option"
+              :class="{ 'is-default': overrideControls.rapid.value === level }"
+              :aria-pressed="overrideControls.rapid.value === level"
+              @click="overrideControls.rapid.set(level)"
+            >{{ level }}%</button>
           </div>
         </div>
       </div>
@@ -1333,6 +1220,21 @@ const spindleDisplayLabel = computed(() => ({
   marker: 'Marker',
   off: 'Off'
 }[spindleDisplayMode.value]));
+const SPINDLE_MARKER_COLOR_KEY = 'ncSender.spindleMarkerColor';
+const loadSpindleMarkerColor = () => {
+  try {
+    return localStorage.getItem(SPINDLE_MARKER_COLOR_KEY) || '#ff35d3';
+  } catch {
+    return '#ff35d3';
+  }
+};
+const spindleMarkerColor = ref(loadSpindleMarkerColor());
+const handleSpindleMarkerColorInput = (event: Event) => {
+  const color = (event.target as HTMLInputElement).value;
+  spindleMarkerColor.value = color;
+  try { localStorage.setItem(SPINDLE_MARKER_COLOR_KEY, color); } catch { /* session only */ }
+  cuttingPointer?.userData?.setMarkerColor?.(color);
+};
 const showSpindle = computed(() => spindleDisplayMode.value !== 'off');
 const showExtents = ref(true); // Wireframe AABB around the program's toolpath; defaults shown
 const spindleViewMode = ref(false); // Spindle view mode - off by default
@@ -2244,7 +2146,7 @@ const initThreeJS = () => {
   // Initial machine-bounds wireframe.
   rebuildMachineBoundsBox();
 
-  axesGroup = createCoordinateAxes(50);
+  axesGroup = createCoordinateAxes({ x: resolveGridSize(props.gridSizeX), y: resolveGridSize(props.gridSizeY), z: resolveZTravel(props.zMaxTravel) });
   // Position axes at crosshair (WCO position), on the grid surface
   const initWco = props.workOffset || { x: 0, y: 0, z: 0 };
   axesGroup.position.set(initWco.x, initWco.y, initWco.z + 0.1);
@@ -3810,6 +3712,7 @@ const updatePointerType = () => {
   cuttingPointer.position.set(0, 0, 0);
   cuttingPointer.visible = showSpindle.value;
   cuttingPointer.userData?.setDisplayMode?.(spindleDisplayMode.value);
+  cuttingPointer.userData?.setMarkerColor?.(spindleMarkerColor.value);
   if (scene) scene.add(cuttingPointer);
   updatePointerScale();
   // setBitVisible works both before and after the OBJ load completes
@@ -6472,6 +6375,30 @@ watch(() => appStore.startFromLineRequest.value, (lineNumber) => {
 
 .override-current.is-default {
   color: var(--color-text-primary);
+}
+
+.rapid-override-stepper { gap: 6px; }
+.rapid-override-option { padding: 0 4px; font-size: 1rem; }
+.rapid-override-option[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--gradient-accent-overlay);
+  color: var(--color-text-primary);
+}
+.spindle-display-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+}
+.spindle-display-button { min-width: 82px; }
+.spindle-color-picker {
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface-overlay);
+  cursor: pointer;
 }
 
 .override-step:active:not(:disabled),
