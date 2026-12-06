@@ -1116,7 +1116,11 @@ const canStartOrResume = computed(() => {
     return true;
   }
 
-  if (state === 'hold' || state === 'tool-changing') {
+  if (state === 'hold') {
+    return true;
+  }
+
+  if (state === 'tool-changing' && props.jobLoaded?.status === 'paused') {
     return true;
   }
 
