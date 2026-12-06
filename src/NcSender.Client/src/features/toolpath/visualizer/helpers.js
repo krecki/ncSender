@@ -51,9 +51,10 @@ export const generateCuttingPointer = () => {
     const tip = new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 12), markerMaterial);
     tip.renderOrder = 1101;
     markerGroup.add(tip);
+    const tipRingMaterial = new THREE.MeshBasicMaterial({ color: markerColor, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
     const tipRing = new THREE.Mesh(
         new THREE.RingGeometry(2.4, 3.2, 32),
-        new THREE.MeshBasicMaterial({ color: markerColor, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+        tipRingMaterial
     );
     tipRing.position.z = 0.15;
     tipRing.renderOrder = 1102;
@@ -65,6 +66,10 @@ export const generateCuttingPointer = () => {
         markerGroup.visible = mode === 'marker';
     };
     group.userData.setDisplayMode('full');
+    group.userData.setMarkerColor = (color) => {
+        markerMaterial.color.set(color);
+        tipRingMaterial.color.set(color);
+    };
 
     // Pre-OBJ setBitVisible: just records the desired state in
     // `pendingBitVisible`. The real setter (which iterates the bit
@@ -1004,47 +1009,6 @@ export const createWorkspaceOutline = ({ gridSizeX = 1220, gridSizeY = 1220, wor
     edgeLine.renderOrder = 1;
     group.add(edgeLine);
 
-    {
-        const labelText = 'CURRENT WORKSPACE Z0 (FRONT)';
-        const canvasScale = 4;
-        const fontPx = 56;
-        const padPx = 20;
-        const measureCanvas = document.createElement('canvas');
-        const mctx = measureCanvas.getContext('2d', { willReadFrequently: true });
-        mctx.font = `bold ${fontPx}px Arial`;
-        const textWidthLogical = Math.ceil(mctx.measureText(labelText).width) + padPx * 2;
-        const labelCanvas = document.createElement('canvas');
-        const canvasLogicalWidth = textWidthLogical;
-        const canvasLogicalHeight = 96;
-        labelCanvas.width = canvasLogicalWidth * canvasScale;
-        labelCanvas.height = canvasLogicalHeight * canvasScale;
-        const lctx = labelCanvas.getContext('2d', { willReadFrequently: true });
-        lctx.font = `bold ${fontPx * canvasScale}px Arial`;
-        lctx.textAlign = 'center';
-        lctx.textBaseline = 'middle';
-        lctx.fillStyle = 'rgba(190, 220, 245, 0.95)';
-        lctx.fillText(labelText, labelCanvas.width / 2, labelCanvas.height / 2);
-
-        const labelTexture = new THREE.CanvasTexture(labelCanvas);
-        labelTexture.needsUpdate = true;
-        const labelMaterial = new THREE.MeshBasicMaterial({
-            map: labelTexture,
-            transparent: true,
-            depthWrite: false
-        });
-        const labelWidth = Math.min(300, Math.max(150, (maxX - minX) * 0.22));
-        const labelHeight = labelWidth * (canvasLogicalHeight / canvasLogicalWidth);
-        const labelGeom = new THREE.PlaneGeometry(labelWidth, labelHeight);
-        const labelMesh = new THREE.Mesh(labelGeom, labelMaterial);
-        labelMesh.position.set(
-            (minX + maxX) / 2,
-            minY + labelHeight / 2 + 4,
-            crosshairZ + 0.05
-        );
-        labelMesh.renderOrder = 2;
-        group.add(labelMesh);
-    }
-
     // Workspace-relative tick labels — same placement as the pre-refactor grid.
     const shouldLabel = (value, crosshairPos) => {
         const relative = value - crosshairPos;
@@ -1087,11 +1051,12 @@ export const createWorkspaceOutline = ({ gridSizeX = 1220, gridSizeY = 1220, wor
 
 export const createCoordinateAxes = (size = 50) => {
     const group = new THREE.Group();
+    const lengths = typeof size === 'number' ? { x: size, y: size, z: size } : size;
 
     // X axis (red) - pointing right in standard CNC orientation
     const xGeometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(size, 0, 0)
+        new THREE.Vector3(lengths.x, 0, 0)
     ]);
     const xMaterial = new THREE.LineBasicMaterial({
         color: 0xff0000,
@@ -1103,7 +1068,7 @@ export const createCoordinateAxes = (size = 50) => {
     // Y axis (green) - pointing forward in standard CNC orientation
     const yGeometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, size, 0)
+        new THREE.Vector3(0, lengths.y, 0)
     ]);
     const yMaterial = new THREE.LineBasicMaterial({
         color: 0x00ff00,
@@ -1115,7 +1080,7 @@ export const createCoordinateAxes = (size = 50) => {
     // Z axis (blue) - pointing up in standard CNC orientation
     const zGeometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, 0, size)
+        new THREE.Vector3(0, 0, lengths.z)
     ]);
     const zMaterial = new THREE.LineBasicMaterial({
         color: 0x0000ff,
