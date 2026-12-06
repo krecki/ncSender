@@ -84,7 +84,7 @@ public class CommandProcessor : ICommandProcessor
         if (bitfieldResult is not null)
             return bitfieldResult;
 
-        // 4. $NCSENDER_CLEAR_MSG handling
+        // 5. $NCSENDER_CLEAR_MSG handling
         if (command.Trim().Equals("$NCSENDER_CLEAR_MSG", StringComparison.OrdinalIgnoreCase))
         {
             return HandleClearMsg(processorContext);
@@ -102,14 +102,14 @@ public class CommandProcessor : ICommandProcessor
             return await HandleSafeZAsync(processorContext);
         }
 
-        // 5. Check if this is a valid M6 command
+        // 6. Check if this is a valid M6 command
         var m6Parse = GcodePatterns.ParseM6Command(command);
         var isValidM6 = m6Parse.Matched && m6Parse.ToolNumber is not null;
 
-        // 6. Check if this is a $TLS command
+        // 7. Check if this is a $TLS command
         var isTLS = GcodePatterns.IsTlsCommand(command);
 
-        // 7. Same-tool M6 skip
+        // 8. Same-tool M6 skip
         // Expansion runs ahead of execution, so ask the projection what will
         // be loaded by the time this line runs — not what is loaded now.
         var currentTool = _toolProjection.EffectiveToolFor(machineState.Tool);
@@ -545,7 +545,7 @@ public class CommandProcessor : ICommandProcessor
         if (trimmed.Length == 1)
         {
             var c = trimmed[0];
-            if (c is '!' or '~' or '?' or '\\x18' or '\\x84' or '\\x85' or '\\x87' || c >= 0x80)
+            if (c is '!' or '~' or '?' or '\x18' or '\x84' or '\x85' or '\x87' || c >= 0x80)
                 return null;
         }
 
@@ -553,7 +553,7 @@ public class CommandProcessor : ICommandProcessor
             || trimmed.Equals("$NCSENDER_CLEAR_MSG", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        _logger.LogDebug("grblHAL tool-change safety: Blocking command \\"{Command}\\"", trimmed);
+        _logger.LogDebug("grblHAL tool-change safety: Blocking command \"{Command}\"", trimmed);
         return CreateCancelledResult(ctx, trimmed);
     }
 
