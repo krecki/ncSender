@@ -205,6 +205,7 @@ public class CncEventBridge
         else if (_workOffsetAsk is not null && ((status.Workspace is not null && status.Workspace != "G54")
             || (state.JobLoaded?.Status == "running" && state.JobLoaded.JobStartTime > _workOffsetAskAt)))
             WithdrawWorkOffsetAsk();
+        state.MachineState.SupportsGrblHalToolChange = status.SupportsGrblHalToolChange;
         state.MachineState.Tool = status.Tool;
         // Clears the projection once the controller catches up with the last
         // queued change; intermediate tools in a batch leave it in place.
