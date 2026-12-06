@@ -179,6 +179,7 @@ public class CncEventBridge
         if (isGrblHalToolState && !_wasGrblHalToolState)
         {
             state.MachineState.IsGrblHalToolChange = true;
+            state.MachineState.IsGrblHalToolChangeReady = true;
             var waitingJob = state.JobLoaded;
             if (waitingJob is not null && waitingJob.Status == "running")
             {
@@ -467,6 +468,7 @@ public class CncEventBridge
         if (!isConnected)
         {
             state.MachineState.IsGrblHalToolChange = false;
+            state.MachineState.IsGrblHalToolChangeReady = false;
             _wasGrblHalToolState = false;
             Interlocked.Exchange(ref _grblHalToolChangeAckSent, 0);
         }
@@ -1375,6 +1377,7 @@ public class CncEventBridge
         var state = _context.State;
         state.MachineState.ZeroKeepTool = 0;
         state.MachineState.IsGrblHalToolChange = false;
+        state.MachineState.IsGrblHalToolChangeReady = false;
         _wasGrblHalToolState = false;
         Interlocked.Exchange(ref _grblHalToolChangeAckSent, 0);
         if (state.MachineState.IsToolChanging)
@@ -1431,6 +1434,7 @@ public class CncEventBridge
         if (_context.State.MachineState.IsGrblHalToolChange)
         {
             _context.State.MachineState.IsGrblHalToolChange = false;
+            _context.State.MachineState.IsGrblHalToolChangeReady = false;
             Interlocked.Exchange(ref _grblHalToolChangeAckSent, 0);
         }
 
