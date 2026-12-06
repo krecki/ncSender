@@ -307,10 +307,15 @@ public class CncEventBridge
             if (result.Status == "error")
                 throw new InvalidOperationException(result.ErrorMessage ?? "Controller rejected the grblHAL tool-change acknowledgement");
 
+            // A Cycle Start or Stop may have arrived while the write was in
+            // flight. Do not re-arm the UI after that newer controller action.
+            var state = _context.State;
+            if (!state.MachineState.IsGrblHalToolChange)
+                return;
+
             // Only now is manual motion safe: the raw acknowledgement byte
             // has been written to the controller. Pause the visible job at
             // the same point so jogging and Cycle Start become available.
-            var state = _context.State;
             state.MachineState.IsGrblHalToolChangeReady = true;
             var waitingJob = state.JobLoaded;
             if (waitingJob is not null && waitingJob.Status == "running")
