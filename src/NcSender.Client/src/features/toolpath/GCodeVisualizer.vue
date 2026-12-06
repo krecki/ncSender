@@ -121,9 +121,14 @@
             ></span>
             <span class="legend-label">Tool T{{ tool.number }}</span>
           </div>
-          <div class="legend-item" :class="{ 'legend-item--disabled': !showSpindle }" @click="toggleSpindle">
-            <span class="dot dot--spindle" :class="{ 'dot--disabled': !showSpindle }"></span>
-            <span class="legend-label">Spindle</span>
+          <div
+            class="legend-item"
+            :class="{ 'legend-item--disabled': spindleDisplayMode === 'off' }"
+            :title="`Spindle display: ${spindleDisplayLabel} (click to change)`"
+            @click="toggleSpindle"
+          >
+            <span class="dot dot--spindle" :class="{ 'dot--disabled': spindleDisplayMode === 'off' }"></span>
+            <span class="legend-label">Spindle · {{ spindleDisplayLabel }}</span>
           </div>
           <div
             v-if="hasFile"
@@ -1312,7 +1317,23 @@ const loadingMessage = ref('');
 const loadingError = ref(false);
 const showRapids = ref(true); // Default to shown
 const showCutting = ref(true); // Default to shown (includes both feed and arcs)
-const showSpindle = ref(true); // Default to shown
+const SPINDLE_DISPLAY_MODE_KEY = 'ncSender.spindleDisplayMode';
+type SpindleDisplayMode = 'full' | 'marker' | 'off';
+const loadSpindleDisplayMode = (): SpindleDisplayMode => {
+  try {
+    const saved = localStorage.getItem(SPINDLE_DISPLAY_MODE_KEY);
+    return saved === 'full' || saved === 'marker' || saved === 'off' ? saved : 'full';
+  } catch {
+    return 'full';
+  }
+};
+const spindleDisplayMode = ref<SpindleDisplayMode>(loadSpindleDisplayMode());
+const spindleDisplayLabel = computed(() => ({
+  full: 'Full Model',
+  marker: 'Marker',
+  off: 'Off'
+}[spindleDisplayMode.value]));
+const showSpindle = computed(() => spindleDisplayMode.value !== 'off');
 const showExtents = ref(true); // Wireframe AABB around the program's toolpath; defaults shown
 const spindleViewMode = ref(false); // Spindle view mode - off by default
 const autoFitMode = ref(false); // Auto-fit mode - off by default
@@ -3743,9 +3764,20 @@ const toggleCutting = () => {
 };
 
 const toggleSpindle = () => {
-  showSpindle.value = !showSpindle.value;
+  const nextMode: SpindleDisplayMode = spindleDisplayMode.value === 'full'
+    ? 'marker'
+    : spindleDisplayMode.value === 'marker'
+      ? 'off'
+      : 'full';
+  spindleDisplayMode.value = nextMode;
+  try {
+    localStorage.setItem(SPINDLE_DISPLAY_MODE_KEY, nextMode);
+  } catch {
+    // If storage is unavailable, keep the selection for this session.
+  }
   if (cuttingPointer) {
-    cuttingPointer.visible = showSpindle.value;
+    cuttingPointer.visible = nextMode !== 'off';
+    cuttingPointer.userData?.setDisplayMode?.(nextMode);
   }
   requestRender(true);
 };
@@ -3777,6 +3809,7 @@ const updatePointerType = () => {
   cuttingPointer.userData.onLoaded = () => requestRender(true);
   cuttingPointer.position.set(0, 0, 0);
   cuttingPointer.visible = showSpindle.value;
+  cuttingPointer.userData?.setDisplayMode?.(spindleDisplayMode.value);
   if (scene) scene.add(cuttingPointer);
   updatePointerScale();
   // setBitVisible works both before and after the OBJ load completes
