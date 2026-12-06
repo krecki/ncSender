@@ -6,6 +6,10 @@ public class MachineState
 {
     public bool Connected { get; set; }
     public bool IsToolChanging { get; set; }
+    // Separate latch for grblHAL's native Tool status. Unlike IsToolChanging,
+    // this remains set after the controller is acknowledged until Cycle Start.
+    [JsonIgnore]
+    public bool IsGrblHalToolChange { get; set; }
     public bool IsProbing { get; set; }
     public int? HomingCycle { get; set; }
     public double MaxFeedrate { get; set; }
