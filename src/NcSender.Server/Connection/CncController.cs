@@ -189,7 +189,7 @@ public partial class CncController : ICncController
         {
             var type = settings.Type.ToLowerInvariant();
             _bufferedStreamingEnabled = type == "usb" && string.Equals(settings.SerialMode, "bluetooth", StringComparison.OrdinalIgnoreCase);
-            _bluetoothBufferSize = Math.Clamp(settings.BluetoothBufferSize, 32, 256);
+            _bluetoothBufferSize = Math.Clamp(settings.BluetoothBufferSize, 32, 96);
             EmitConnectionStatus("connecting", false);
 
             IConnectionTransport transport = type switch
