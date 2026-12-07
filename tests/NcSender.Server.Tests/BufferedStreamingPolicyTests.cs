@@ -27,6 +27,10 @@ public class BufferedStreamingPolicyTests
     [InlineData("G10 L2 P1 X0", false)]
     [InlineData("G1 X10 S1000", false)]
     [InlineData("G1 X10 E2", false)]
+    [InlineData("G1 X10 (NCSENDER_PAUSE:tool check)", false)]
+    [InlineData("G1 X10 (DONGLE_WAIT:tool)", false)]
+    [InlineData("G1 X10 (PLUGIN:example:out 1 1)", false)]
+    [InlineData("G1 X10 (GATE_ABORT_START)", false)]
     [InlineData("", false)]
     [InlineData("; comment only", false)]
     public void IsEligibleJobLine_OnlyAllowsSimpleMotionBlocks(string command, bool expected)
