@@ -163,6 +163,25 @@ public class CncControllerReplyCountTests : IDisposable
     }
 
     [Fact]
+    public async Task BluetoothMode_CoolantCommandWaitsBehindBufferedMotion()
+    {
+        SetPrivate(_controller, "_bufferedStreamingEnabled", true);
+
+        var motion = _controller.SendCommandAsync("G1 X1 F100", Job());
+        var coolant = _controller.SendCommandAsync("M8", Job());
+
+        await WaitForWrite("G1 X1 F100\n");
+        await Task.Delay(100);
+        lock (_transport.WriteLog) Assert.DoesNotContain("M8\n", _transport.WriteLog);
+
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(motion)).Status);
+        await WaitForWrite("M8\n");
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(coolant)).Status);
+    }
+
+    [Fact]
     public async Task BluetoothMode_FlushQueueCancelsEveryInFlightMotionLine()
     {
         SetPrivate(_controller, "_bufferedStreamingEnabled", true);
