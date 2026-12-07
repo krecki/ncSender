@@ -24,6 +24,11 @@ internal static partial class BufferedStreamingPolicy
     public static bool IsEligibleJobLine(string? command)
     {
         if (string.IsNullOrWhiteSpace(command)) return false;
+        if (command.Contains("NCSENDER_", StringComparison.OrdinalIgnoreCase)
+            || command.Contains("DONGLE", StringComparison.OrdinalIgnoreCase)
+            || command.Contains("PLUGIN:", StringComparison.OrdinalIgnoreCase)
+            || command.Contains("GATE_ABORT", StringComparison.OrdinalIgnoreCase))
+            return false;
 
         var line = LineNumber().Replace(Comments().Replace(command, " "), "").Trim();
         if (line.Length == 0 || line.StartsWith('$') || line.StartsWith('%')
