@@ -10,6 +10,8 @@ public class BufferedStreamingPolicyTests
     [InlineData("G2 X10 Y10 I5 J5 F400", true)]
     [InlineData("G3 X10 Y10 R5", true)]
     [InlineData("X10 Y20", true)]
+    [InlineData("F500", false)]
+    [InlineData("G1 F500", false)]
     [InlineData("G00 X10", true)]
     [InlineData("G01X10Y20F500", true)]
     [InlineData("G1 X10 Y20 (adaptive segment)", true)]
