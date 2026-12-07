@@ -131,8 +131,8 @@ public class CncControllerReplyCountTests : IDisposable
         var first = _controller.SendCommandAsync("G1 X1 F100", Job());
         var second = _controller.SendCommandAsync("G1 X2", Job());
 
-        await WaitForWrite("G1 X1 F100\\n");
-        await WaitForWrite("G1 X2\\n");
+        await WaitForWrite("G1 X1 F100\n");
+        await WaitForWrite("G1 X2\n");
         Assert.False(first.IsCompleted);
         Assert.False(second.IsCompleted);
 
@@ -150,14 +150,14 @@ public class CncControllerReplyCountTests : IDisposable
         var motion = _controller.SendCommandAsync("G1 X1 F100", Job());
         var modal = _controller.SendCommandAsync("G90", Job());
 
-        await WaitForWrite("G1 X1 F100\\n");
+        await WaitForWrite("G1 X1 F100\n");
         await Task.Delay(100);
-        lock (_transport.WriteLog) Assert.DoesNotContain("G90\\n", _transport.WriteLog);
+        lock (_transport.WriteLog) Assert.DoesNotContain("G90\n", _transport.WriteLog);
         Assert.False(modal.IsCompleted);
 
         _controller.HandleIncomingData("ok");
         Assert.Equal("success", (await Done(motion)).Status);
-        await WaitForWrite("G90\\n");
+        await WaitForWrite("G90\n");
         _controller.HandleIncomingData("ok");
         Assert.Equal("success", (await Done(modal)).Status);
     }
@@ -169,8 +169,8 @@ public class CncControllerReplyCountTests : IDisposable
 
         var first = _controller.SendCommandAsync("G1 X1 F100", Job());
         var second = _controller.SendCommandAsync("G1 X2", Job());
-        await WaitForWrite("G1 X1 F100\\n");
-        await WaitForWrite("G1 X2\\n");
+        await WaitForWrite("G1 X1 F100\n");
+        await WaitForWrite("G1 X2\n");
 
         _controller.FlushQueue("test-stop");
 
