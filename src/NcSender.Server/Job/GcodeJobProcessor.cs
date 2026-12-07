@@ -3,6 +3,7 @@ using NcSender.Core.Interfaces;
 using NcSender.Core.Models;
 using NcSender.Core.Utils;
 using NcSender.Server.Infrastructure;
+using NcSender.Server.Connection;
 
 namespace NcSender.Server.Job;
 
@@ -146,6 +147,39 @@ internal class GcodeJobProcessor
         }
 
         var fileLineNumber = 0;
+        var bufferedSends = new Queue<Task<CommandResult>>();
+
+        async Task<CommandResult?> WaitForBufferedSendAsync()
+        {
+            if (bufferedSends.Count == 0) return null;
+            try
+            {
+                var result = await bufferedSends.Dequeue();
+                return result.Status == "success" ? null : result;
+            }
+            catch (Exception ex)
+            {
+                return new CommandResult { Status = "error", ErrorMessage = ex.Message };
+            }
+        }
+
+        async Task<bool> DrainBufferedSendsAsync()
+        {
+            CommandResult? firstFailure = null;
+            while (bufferedSends.Count > 0)
+            {
+                var result = await WaitForBufferedSendAsync();
+                if (result is not null && firstFailure is null) firstFailure = result;
+            }
+            if (firstFailure is null) return true;
+
+            FailureReason = string.IsNullOrWhiteSpace(firstFailure.ErrorMessage)
+                ? "The controller rejected a buffered G-code command"
+                : firstFailure.ErrorMessage;
+            _isStopped = true;
+            _logger.LogWarning("Stopping job after buffered command failure: {Error}", FailureReason);
+            return false;
+        }
 
         using var reader = new StreamReader(cachePath);
         string? line;
@@ -190,6 +224,14 @@ internal class GcodeJobProcessor
             if (m6Parse.Matched && m6Parse.ToolNumber is not null)
                 nextXY = new XyPosition { X = 0, Y = 0 };
 
+            // A non-motion block is a synchronization barrier: all previously
+            // buffered motion must be acknowledged before macros, tool changes,
+            // modal changes or other stateful commands are processed.
+            var rawLineCanBuffer = _controller.BufferedStreamingEnabled
+                && BufferedStreamingPolicy.IsEligibleJobLine(stripped);
+            if (!rawLineCanBuffer && !await DrainBufferedSendsAsync())
+                break;
+
             // Process through command processor
             var processorContext = new CommandProcessorContext
             {
@@ -218,7 +260,16 @@ internal class GcodeJobProcessor
                 continue;
             }
 
-            // Send each processed command
+            // Only a pure motion line can join the Bluetooth pipeline. Anything
+            // expanded into a macro or stateful command first drains the pipeline,
+            // then follows the original send-and-wait path.
+            var canBufferCommands = rawLineCanBuffer
+                && result.Commands.Count > 0
+                && result.Commands.All(c => BufferedStreamingPolicy.IsEligibleJobLine(c.Command));
+
+            if (!canBufferCommands && !await DrainBufferedSendsAsync())
+                break;
+
             foreach (var cmd in result.Commands)
             {
                 if (_isStopped) break;
@@ -233,18 +284,36 @@ internal class GcodeJobProcessor
                     Meta = cmd.Meta ?? new CommandMeta { SourceId = "job" }
                 };
 
-                var cmdResult = await _controller.SendCommandAsync(cmd.Command, options);
-                if (cmdResult.Status == "error")
+                if (canBufferCommands)
                 {
-                    _logger.LogWarning("Command error at line {Line}: {Error}", fileLineNumber, cmdResult.ErrorMessage);
-                    // Stopping here is right, but the run must not then be
-                    // reported as finished: leaving this unset let a job that
-                    // died on error:33 log "Job completed" and fire Program End.
-                    FailureReason = string.IsNullOrWhiteSpace(cmdResult.ErrorMessage)
-                        ? $"Controller rejected line {fileLineNumber}"
-                        : $"Line {fileLineNumber}: {cmdResult.ErrorMessage}";
-                    _isStopped = true;
-                    break;
+                    bufferedSends.Enqueue(_controller.SendCommandAsync(cmd.Command, options));
+                    // Bound the number of outstanding tasks even when the
+                    // controller's receive buffer is larger than expected.
+                    if (bufferedSends.Count >= 64)
+                    {
+                        var bufferedResult = await WaitForBufferedSendAsync();
+                        if (bufferedResult is not null)
+                        {
+                            FailureReason = string.IsNullOrWhiteSpace(bufferedResult.ErrorMessage)
+                                ? $"Controller rejected line {fileLineNumber}"
+                                : $"Line {fileLineNumber}: {bufferedResult.ErrorMessage}";
+                            _isStopped = true;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    var cmdResult = await _controller.SendCommandAsync(cmd.Command, options);
+                    if (cmdResult.Status == "error")
+                    {
+                        _logger.LogWarning("Command error at line {Line}: {Error}", fileLineNumber, cmdResult.ErrorMessage);
+                        FailureReason = string.IsNullOrWhiteSpace(cmdResult.ErrorMessage)
+                            ? $"Controller rejected line {fileLineNumber}"
+                            : $"Line {fileLineNumber}: {cmdResult.ErrorMessage}";
+                        _isStopped = true;
+                        break;
+                    }
                 }
             }
 
@@ -257,6 +326,9 @@ internal class GcodeJobProcessor
             UpdateProgress(job, fileLineNumber, totalLines);
             if (_isStopped) break;
         }
+
+        if (!_isStopped)
+            await DrainBufferedSendsAsync();
 
         _stopwatch.Stop();
     }
