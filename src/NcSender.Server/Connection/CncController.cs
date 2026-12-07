@@ -442,7 +442,14 @@ public partial class CncController : ICncController
                 bufferedBytes = Math.Max(0, bufferedBytes - item.Bytes);
                 return result.Status == "success" ? null : result;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // A deliberate FlushQueue (stop/reset) cancels outstanding
+                // entries. It is not a controller rejection.
+                bufferedBytes = Math.Max(0, bufferedBytes - item.Bytes);
+                return null;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 bufferedBytes = Math.Max(0, bufferedBytes - item.Bytes);
                 return new CommandResult { Status = "error", ErrorMessage = ex.Message };
