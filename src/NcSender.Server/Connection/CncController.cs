@@ -624,6 +624,10 @@ public partial class CncController : ICncController
 
                     if (pipelineCandidate && commandBytes <= _bluetoothBufferSize)
                     {
+                        // Keep in the pending map until its FIFO reply arrives.
+                        // FlushQueue uses this map to cancel every outstanding
+                        // buffered command on stop, reset or link failure.
+                        _pendingCommands[entry.Id] = entry;
                         bufferedEntries.Enqueue((entry, commandBytes));
                         bufferedBytes += commandBytes;
                         continue; // The FIFO reply slot completes this entry asynchronously.
