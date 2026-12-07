@@ -174,8 +174,8 @@ public class CncControllerReplyCountTests : IDisposable
 
         _controller.FlushQueue("test-stop");
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await second);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => { await first; });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => { await second; });
     }
 
     // --- helpers ---------------------------------------------------------
