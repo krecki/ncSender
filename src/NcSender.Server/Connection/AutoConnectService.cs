@@ -131,6 +131,8 @@ public class AutoConnectService : BackgroundService
             Type = settings.Type,
             UsbPort = port,
             BaudRate = settings.BaudRate,
+            SerialMode = settings.SerialMode,
+            BluetoothBufferSize = settings.BluetoothBufferSize,
             Ip = settings.Ip,
             Port = settings.Port,
             Protocol = settings.Protocol,
@@ -303,6 +305,8 @@ public class AutoConnectService : BackgroundService
             Type = _settings.GetSetting<string>("connection.type") ?? "usb",
             UsbPort = _settings.GetSetting<string>("connection.usbPort") ?? "",
             BaudRate = _settings.GetSetting<int>("connection.baudRate", 115200),
+            SerialMode = _settings.GetSetting<string>("connection.serialMode") ?? "wired",
+            BluetoothBufferSize = Math.Clamp(_settings.GetSetting<int>("connection.bluetoothBufferSize", 96), 32, 256),
             Ip = _settings.GetSetting<string>("connection.ip") ?? "192.168.5.1",
             Port = _settings.GetSetting<int>("connection.port", 23),
             Protocol = _settings.GetSetting<string>("connection.protocol") ?? "telnet",
@@ -318,5 +322,5 @@ public class AutoConnectService : BackgroundService
     }
 
     private static string ComputeSettingsHash(ConnectionSettings s) =>
-        $"{s.Type}|{s.UsbPort}|{s.BaudRate}|{s.Ip}|{s.Port}|{s.Protocol}";
+        $"{s.Type}|{s.UsbPort}|{s.BaudRate}|{s.SerialMode}|{s.BluetoothBufferSize}|{s.Ip}|{s.Port}|{s.Protocol}";
 }
