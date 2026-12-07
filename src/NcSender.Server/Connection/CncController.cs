@@ -809,7 +809,8 @@ public partial class CncController : ICncController
             return await SendRealTimeCommand(cleanCommand, commandToSend, commandId, displayCommand, meta);
         }
 
-        // Coolant/aux commands bypass the queue — send immediately so they work during job execution
+        // Wired mode keeps the legacy immediate coolant/aux path. Bluetooth queues these
+        // commands so they cannot overtake motion blocks already in its receive window.
         if (IsCoolantOrAuxCommand(normalizedCommand: cleanCommand.ToUpperInvariant()) && !_bufferedStreamingEnabled)
         {
             // Out of band too: the translator still decides what may go out.
