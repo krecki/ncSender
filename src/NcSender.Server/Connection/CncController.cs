@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using NcSender.Core.Constants;
@@ -55,6 +56,8 @@ public partial class CncController : ICncController
     private readonly IProtocolHandler[] _protocolHandlers;
 
     private IConnectionTransport? _transport;
+    private bool _bufferedStreamingEnabled;
+    private int _bluetoothBufferSize = 96;
     private IProtocolHandler? _activeProtocol;
     // Set for controllers that can't run lines as written (classic Grbl).
     private IGcodeTranslator? _translator;
@@ -127,6 +130,7 @@ public partial class CncController : ICncController
     internal static TimeSpan TransportOpenTimeout = TimeSpan.FromSeconds(15);
     public bool IsConnected { get; private set; }
     public bool IsTransportOpen => _transport is not null;
+    public bool BufferedStreamingEnabled => _bufferedStreamingEnabled;
     public string ConnectionStatus { get; private set; } = "disconnected";
     public MachineState LastStatus => _lastStatus;
     public string? RawStatusData => _rawStatusData;
@@ -184,6 +188,8 @@ public partial class CncController : ICncController
         try
         {
             var type = settings.Type.ToLowerInvariant();
+            _bufferedStreamingEnabled = type == "usb" && string.Equals(settings.SerialMode, "bluetooth", StringComparison.OrdinalIgnoreCase);
+            _bluetoothBufferSize = Math.Clamp(settings.BluetoothBufferSize, 32, 256);
             EmitConnectionStatus("connecting", false);
 
             IConnectionTransport transport = type switch
@@ -247,7 +253,7 @@ public partial class CncController : ICncController
         _logger.LogInformation("Disconnecting CNC controller");
         StopPolling();
         FlushQueue("disconnect");
-
+        _bufferedStreamingEnabled = false;
 
         var transport = _transport;
         _transport = null;
@@ -353,7 +359,7 @@ public partial class CncController : ICncController
 
         StopPolling();
         FlushQueue("connection-lost");
-
+        _bufferedStreamingEnabled = false;
 
         // Clean up the stale transport (matching Disconnect() behavior)
         var transport = _transport;
@@ -423,10 +429,71 @@ public partial class CncController : ICncController
 
     private async Task ConsumeQueueAsync(CancellationToken ct)
     {
+        var bufferedEntries = new Queue<(CommandEntry Entry, int Bytes)>();
+        var bufferedBytes = 0;
+
+        async Task<CommandResult?> WaitForOldestBufferedAsync()
+        {
+            if (bufferedEntries.Count == 0) return null;
+            var item = bufferedEntries.Dequeue();
+            try
+            {
+                var result = await item.Entry.Tcs.Task.WaitAsync(ct);
+                bufferedBytes = Math.Max(0, bufferedBytes - item.Bytes);
+                return result.Status == "success" ? null : result;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                bufferedBytes = Math.Max(0, bufferedBytes - item.Bytes);
+                return new CommandResult { Status = "error", ErrorMessage = ex.Message };
+            }
+        }
+
+        async Task<CommandResult?> DrainBufferedAsync()
+        {
+            while (bufferedEntries.Count > 0)
+            {
+                var failed = await WaitForOldestBufferedAsync();
+                if (failed is not null) return failed;
+            }
+            return null;
+        }
+
         try
         {
             await foreach (var entry in _commandChannel!.Reader.ReadAllAsync(ct))
             {
+                var pipelineCandidate = _bufferedStreamingEnabled
+                    && _translator is null
+                    && entry.Meta?.SourceId == "job"
+                    && BufferedStreamingPolicy.IsEligibleJobLine(entry.RawCommand);
+                var commandBytes = Encoding.UTF8.GetByteCount(entry.CommandToWrite);
+                if (!pipelineCandidate || commandBytes > _bluetoothBufferSize)
+                {
+                    var failed = await DrainBufferedAsync();
+                    if (failed is not null)
+                    {
+                        _logger.LogError("Buffered G-code stream stopped after controller error: {Error}", failed.ErrorMessage);
+                        FlushQueue("buffered-stream-error");
+                        continue;
+                    }
+                }
+                else
+                {
+                    while (bufferedBytes + commandBytes > _bluetoothBufferSize && bufferedEntries.Count > 0)
+                    {
+                        var failed = await WaitForOldestBufferedAsync();
+                        if (failed is not null)
+                        {
+                            _logger.LogError("Buffered G-code stream stopped after controller error: {Error}", failed.ErrorMessage);
+                            FlushQueue("buffered-stream-error");
+                            break;
+                        }
+                    }
+                    if (bufferedBytes + commandBytes > _bluetoothBufferSize)
+                        continue;
+                }
+
                 // Move from pending → active (V1 parity: pendingCommands.delete())
                 _pendingCommands.TryRemove(entry.Id, out _);
                 lock (_activeLock) _activeCommand = entry;
@@ -554,6 +621,13 @@ public partial class CncController : ICncController
                     }
 
                     LogCommandSent(entry.RawCommand, isRealTime: false, entry.Meta);
+
+                    if (pipelineCandidate && commandBytes <= _bluetoothBufferSize)
+                    {
+                        bufferedEntries.Enqueue((entry, commandBytes));
+                        bufferedBytes += commandBytes;
+                        continue; // The FIFO reply slot completes this entry asynchronously.
+                    }
 
                     // Fire-and-forget commands (e.g. grblHAL $REBOOT) never get an
                     // "ok" — the controller is gone. Complete the entry now so the
