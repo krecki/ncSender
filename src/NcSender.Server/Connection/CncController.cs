@@ -810,7 +810,7 @@ public partial class CncController : ICncController
         }
 
         // Coolant/aux commands bypass the queue — send immediately so they work during job execution
-        if (IsCoolantOrAuxCommand(normalizedCommand: cleanCommand.ToUpperInvariant()))
+        if (IsCoolantOrAuxCommand(normalizedCommand: cleanCommand.ToUpperInvariant()) && !_bufferedStreamingEnabled)
         {
             // Out of band too: the translator still decides what may go out.
             if (_translator?.Translate(cleanCommand) is { } translated)
