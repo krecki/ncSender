@@ -143,6 +143,26 @@ public class CncControllerReplyCountTests : IDisposable
     }
 
     [Fact]
+    public async Task BluetoothMode_RespectsOutstandingCharacterWindow()
+    {
+        SetPrivate(_controller, "_bufferedStreamingEnabled", true);
+        SetPrivate(_controller, "_bluetoothBufferSize", 12);
+
+        var first = _controller.SendCommandAsync("G1 X1 F100", Job());
+        var second = _controller.SendCommandAsync("G1 X2", Job());
+
+        await WaitForWrite("G1 X1 F100\n");
+        await Task.Delay(100);
+        lock (_transport.WriteLog) Assert.DoesNotContain("G1 X2\n", _transport.WriteLog);
+
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(first)).Status);
+        await WaitForWrite("G1 X2\n");
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(second)).Status);
+    }
+
+    [Fact]
     public async Task BluetoothMode_ModalCommandWaitsForPriorMotionAcknowledgement()
     {
         SetPrivate(_controller, "_bufferedStreamingEnabled", true);
