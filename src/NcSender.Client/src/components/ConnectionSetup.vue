@@ -155,7 +155,7 @@ const savedConn = computed(() => {
 });
 const savedConnDetail = computed(() => savedConn.value.type === 'ethernet'
   ? `${savedConn.value.ip}:${savedConn.value.port}, ${savedConn.value.protocol === 'websocket' ? 'WebSocket' : 'Telnet'}`
-  : `${savedConn.value.usbPort || 'Auto-detected port'} at ${savedConn.value.baudRate} baud`);
+  : `${savedConn.value.usbPort || 'Auto-detected port'} at ${savedConn.value.baudRate} baud${savedConn.value.serialMode === 'bluetooth' ? ', Bluetooth serial' : ''}`);
 
 const seed = () => {
   const c = (settingsStore.data as any)?.connection ?? {};
