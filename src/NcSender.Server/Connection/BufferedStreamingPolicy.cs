@@ -49,12 +49,16 @@ internal static partial class BufferedStreamingPolicy
 
         var words = Words().Matches(line);
         if (words.Count == 0) return false;
+        var hasAxisWord = false;
         foreach (Match match in words)
         {
             var letter = char.ToUpperInvariant(match.Groups[1].Value[0]);
             if (letter is not ('G' or 'X' or 'Y' or 'Z' or 'A' or 'B' or 'C' or 'U' or 'V' or 'W' or 'I' or 'J' or 'K' or 'R' or 'F'))
                 return false;
+            if (letter is 'X' or 'Y' or 'Z' or 'A' or 'B' or 'C' or 'U' or 'V' or 'W')
+                hasAxisWord = true;
         }
+        if (!hasAxisWord) return false;
 
         // Reject any unparsed letter/word so syntax we don't understand can
         // never accidentally be treated as a harmless motion block.
