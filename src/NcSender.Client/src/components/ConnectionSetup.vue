@@ -67,6 +67,27 @@
           <span class="cs__field-hint">grblHAL boards use 115200.</span>
         </label>
       </div>
+      <div class="cs__grid2">
+        <label class="cs__field">
+          <span class="cs__field-label">Serial connection</span>
+          <select class="cs__input" v-model="conn.serialMode">
+            <option value="wired">Wired USB</option>
+            <option value="bluetooth">Bluetooth (virtual COM port)</option>
+          </select>
+          <span class="cs__field-hint">Choose Bluetooth manually when the selected COM port is a Bluetooth serial connection.</span>
+        </label>
+        <label v-if="conn.serialMode === 'bluetooth'" class="cs__field">
+          <span class="cs__field-label">Bluetooth receive buffer limit</span>
+          <select class="cs__input" v-model.number="conn.bluetoothBufferSize">
+            <option :value="32">32 bytes</option>
+            <option :value="48">48 bytes</option>
+            <option :value="64">64 bytes</option>
+            <option :value="80">80 bytes</option>
+            <option :value="96">96 bytes (recommended)</option>
+          </select>
+          <span class="cs__field-hint">Maximum unacknowledged G-code characters. The conservative default leaves room in a typical 128-byte controller buffer.</span>
+        </label>
+      </div>
     </template>
     <template v-else>
       <div class="cs__grid3">
@@ -91,7 +112,7 @@
     <div class="cs__status" :class="connected ? 'is-ok' : (saving ? 'is-busy' : 'is-bad')">
       <span class="cs__led" :class="connected ? 'cs__led--ok' : (saving ? 'cs__led--busy' : 'cs__led--bad')"></span>
       <div class="cs__status-text">
-        <div class="cs__status-title">{{ connected ? `Connected via ${savedConn.type === 'ethernet' ? 'Ethernet' : 'USB'}` : (saving ? 'Connecting…' : 'Not connected') }}</div>
+        <div class="cs__status-title">{{ connected ? `Connected via ${savedConn.type === 'ethernet' ? 'Ethernet' : (savedConn.serialMode === 'bluetooth' ? 'Bluetooth' : 'USB')}` : (saving ? 'Connecting…' : 'Not connected') }}</div>
         <div class="cs__status-note">{{ connected ? savedConnDetail : (saving ? 'Waiting for the controller to answer.' : (idleHint || 'Save the connection and ncSender will connect on its own.')) }}</div>
       </div>
       <button type="button" class="cs__btn" :class="connected ? 'cs__btn--ghost' : 'cs__btn--primary'" :disabled="saving || !valid" @click="save">{{ saving ? 'Saving…' : (connected ? 'Reconnect' : 'Save & connect') }}</button>
@@ -116,7 +137,7 @@ const store = useAppStore();
 const connected = computed(() => !!store.isConnected.value);
 
 type ConnType = 'usb' | 'ethernet';
-const conn = reactive({ type: 'usb' as ConnType, usbPort: '', baudRate: 115200, ip: '192.168.5.1', port: 23, protocol: 'telnet' });
+const conn = reactive({ type: 'usb' as ConnType, usbPort: '', baudRate: 115200, serialMode: 'wired', bluetoothBufferSize: 96, ip: '192.168.5.1', port: 23, protocol: 'telnet' });
 const baudRates = [115200, 230400, 250000, 460800, 921600];
 const usbPorts = ref<{ path: string; manufacturer?: string | null }[]>([]);
 const portsLoading = ref(false);
@@ -130,17 +151,19 @@ const valid = computed(() => conn.type === 'usb'
 // found back into settings, so this shows the real device).
 const savedConn = computed(() => {
   const c = (settingsStore.data as any)?.connection ?? {};
-  return { type: String(c.type ?? 'usb').toLowerCase(), usbPort: c.usbPort ?? '', baudRate: c.baudRate ?? 115200, ip: c.ip ?? '', port: c.port ?? 23, protocol: c.protocol ?? 'telnet' };
+  return { type: String(c.type ?? 'usb').toLowerCase(), usbPort: c.usbPort ?? '', baudRate: c.baudRate ?? 115200, serialMode: c.serialMode ?? 'wired', ip: c.ip ?? '', port: c.port ?? 23, protocol: c.protocol ?? 'telnet' };
 });
 const savedConnDetail = computed(() => savedConn.value.type === 'ethernet'
   ? `${savedConn.value.ip}:${savedConn.value.port}, ${savedConn.value.protocol === 'websocket' ? 'WebSocket' : 'Telnet'}`
-  : `${savedConn.value.usbPort || 'Auto-detected port'} at ${savedConn.value.baudRate} baud`);
+  : `${savedConn.value.usbPort || 'Auto-detected port'} at ${savedConn.value.baudRate} baud${savedConn.value.serialMode === 'bluetooth' ? ', Bluetooth serial' : ''}`);
 
 const seed = () => {
   const c = (settingsStore.data as any)?.connection ?? {};
   if (c.type) conn.type = String(c.type).toLowerCase() === 'ethernet' ? 'ethernet' : 'usb';
   if (typeof c.usbPort === 'string') conn.usbPort = c.usbPort;
   if (c.baudRate) conn.baudRate = Number(c.baudRate) || 115200;
+  if (c.serialMode) conn.serialMode = String(c.serialMode).toLowerCase() === 'bluetooth' ? 'bluetooth' : 'wired';
+  if (c.bluetoothBufferSize) conn.bluetoothBufferSize = Math.min(96, Math.max(32, Number(c.bluetoothBufferSize) || 96));
   if (c.ip) conn.ip = c.ip;
   if (c.port) conn.port = Number(c.port) || 23;
   if (c.protocol) conn.protocol = c.protocol;
@@ -163,7 +186,7 @@ const save = async () => {
     const { updateSettings } = await import('@/lib/settings-store.js');
     await updateSettings({
       connection: conn.type === 'usb'
-        ? { type: 'usb', usbPort: conn.usbPort, baudRate: conn.baudRate }
+        ? { type: 'usb', usbPort: conn.usbPort, baudRate: conn.baudRate, serialMode: conn.serialMode, bluetoothBufferSize: conn.bluetoothBufferSize }
         : { type: 'ethernet', ip: conn.ip, port: conn.port, protocol: conn.protocol },
     });
   } catch (err: any) {

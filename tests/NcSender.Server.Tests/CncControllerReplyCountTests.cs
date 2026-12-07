@@ -123,6 +123,100 @@ public class CncControllerReplyCountTests : IDisposable
         Assert.Equal("success", (await Done(seq)).Status);
     }
 
+    [Fact]
+    public async Task BluetoothMode_WritesMultipleMotionLinesBeforeTheirAcknowledgements()
+    {
+        SetPrivate(_controller, "_bufferedStreamingEnabled", true);
+
+        var first = _controller.SendCommandAsync("G1 X1 F100", Job());
+        var second = _controller.SendCommandAsync("G1 X2", Job());
+
+        await WaitForWrite("G1 X1 F100\n");
+        await WaitForWrite("G1 X2\n");
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(first)).Status);
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(second)).Status);
+    }
+
+    [Fact]
+    public async Task BluetoothMode_RespectsOutstandingCharacterWindow()
+    {
+        SetPrivate(_controller, "_bufferedStreamingEnabled", true);
+        SetPrivate(_controller, "_bluetoothBufferSize", 12);
+
+        var first = _controller.SendCommandAsync("G1 X1 F100", Job());
+        var second = _controller.SendCommandAsync("G1 X2", Job());
+
+        await WaitForWrite("G1 X1 F100\n");
+        await Task.Delay(100);
+        lock (_transport.WriteLog) Assert.DoesNotContain("G1 X2\n", _transport.WriteLog);
+
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(first)).Status);
+        await WaitForWrite("G1 X2\n");
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(second)).Status);
+    }
+
+    [Fact]
+    public async Task BluetoothMode_ModalCommandWaitsForPriorMotionAcknowledgement()
+    {
+        SetPrivate(_controller, "_bufferedStreamingEnabled", true);
+
+        var motion = _controller.SendCommandAsync("G1 X1 F100", Job());
+        var modal = _controller.SendCommandAsync("G90", Job());
+
+        await WaitForWrite("G1 X1 F100\n");
+        await Task.Delay(100);
+        lock (_transport.WriteLog) Assert.DoesNotContain("G90\n", _transport.WriteLog);
+        Assert.False(modal.IsCompleted);
+
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(motion)).Status);
+        await WaitForWrite("G90\n");
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(modal)).Status);
+    }
+
+    [Fact]
+    public async Task BluetoothMode_CoolantCommandWaitsBehindBufferedMotion()
+    {
+        SetPrivate(_controller, "_bufferedStreamingEnabled", true);
+
+        var motion = _controller.SendCommandAsync("G1 X1 F100", Job());
+        var coolant = _controller.SendCommandAsync("M8", Job());
+
+        await WaitForWrite("G1 X1 F100\n");
+        await Task.Delay(100);
+        lock (_transport.WriteLog) Assert.DoesNotContain("M8\n", _transport.WriteLog);
+
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(motion)).Status);
+        await WaitForWrite("M8\n");
+        _controller.HandleIncomingData("ok");
+        Assert.Equal("success", (await Done(coolant)).Status);
+    }
+
+    [Fact]
+    public async Task BluetoothMode_FlushQueueCancelsEveryInFlightMotionLine()
+    {
+        SetPrivate(_controller, "_bufferedStreamingEnabled", true);
+
+        var first = _controller.SendCommandAsync("G1 X1 F100", Job());
+        var second = _controller.SendCommandAsync("G1 X2", Job());
+        await WaitForWrite("G1 X1 F100\n");
+        await WaitForWrite("G1 X2\n");
+
+        _controller.FlushQueue("test-stop");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => { await first; });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => { await second; });
+    }
+
     // --- helpers ---------------------------------------------------------
 
     private static void SetPrivate(object target, string name, object? value)

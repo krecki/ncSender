@@ -6,6 +6,8 @@ public interface ICncController
 {
     bool IsConnected { get; }
     bool IsTransportOpen { get; }
+    /// <summary>True when the selected serial connection uses buffered Bluetooth streaming.</summary>
+    bool BufferedStreamingEnabled { get; }
     string ConnectionStatus { get; }
     MachineState LastStatus { get; }
     string? RawStatusData { get; }
