@@ -56,7 +56,7 @@ public partial class CncController : ICncController
     private readonly IProtocolHandler[] _protocolHandlers;
 
     private IConnectionTransport? _transport;
-    private bool _bufferedStreamingEnabled;
+    private volatile bool _bufferedStreamingEnabled;
     private int _bluetoothBufferSize = 96;
     private IProtocolHandler? _activeProtocol;
     // Set for controllers that can't run lines as written (classic Grbl).
