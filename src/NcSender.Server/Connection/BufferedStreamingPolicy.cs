@@ -9,10 +9,10 @@ namespace NcSender.Server.Connection;
 /// </summary>
 internal static partial class BufferedStreamingPolicy
 {
-    [GeneratedRegex(@"\([^)]*\)|;.*$", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\([^)]*\)|;.*$")]
     private static partial Regex Comments();
 
-    [GeneratedRegex(@"^N\d+\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^N\d+\s*", RegexOptions.IgnoreCase)]
     private static partial Regex LineNumber();
 
     [GeneratedRegex(@"(?<![A-Z])([GM])\s*0*([0-9]+(?:\.[0-9]+)?)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
