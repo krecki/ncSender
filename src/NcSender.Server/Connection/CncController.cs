@@ -229,6 +229,7 @@ public partial class CncController : ICncController
                 transport.LineReceived -= HandleIncomingData;
                 transport.ConnectionLost -= OnConnectionLost;
                 if (_transport == transport) _transport = null;
+                _bufferedStreamingEnabled = false;
                 StopPolling();
                 // A transport stuck in its open call can block its dispose too.
                 _ = transport.DisposeAsync().AsTask().ContinueWith(_ => { }, TaskScheduler.Default);
